@@ -53,6 +53,17 @@
 - Added CSV/JSON exports for all nine requested operational categories, including units, timestamps, provenance and assumptions. Exports redact the configured credential.
 - All 22 tests passed. Actual mobile hotspot transmission remains unverified. The implementation is 5G-ready.
 
+## Section 7 — Functional Testing and Hackathon Demo Readiness
+
+- Added an isolated presenter session and an eleven-step main demonstration using shared simulation conditions, adjustable playback speed, play/pause, reset and stage navigation.
+- Added explicit approval of simulated schedules and recorded simulated completion, with subsequent recovery observations kept separate from live records.
+- Verified the full backend suite, including the presenter schedule, escalation and recovery path. All 23 tests passed. The production frontend build passed.
+- Measured held-out performance with seeds 101, 202 and 303. Both methods detected all 18 fault runs. Contextual detection averaged 9.61 hours after injected onset versus 13.44 hours for fixed thresholds, an average advantage of 3.83 simulated hours. Contextual detection had 0 false-positive equipment-time samples out of 3,105 normal samples. Fixed thresholds had 11 out of 3,105.
+- Saved the reproducible evaluation and corrected user-flow and architecture diagrams in outputs. Individual runs show cases where fixed thresholds detected chiller symptoms earlier, so the improvement is an aggregate result.
+- Earlier browser demonstrations covered all five camera presets, rotation, equipment selection, AI highlights and three intervention families. New presenter UI passed type checking and production build. The complete new eleven-step UI has not been manually replayed in the browser.
+- Local authenticated HTTP transmission passed. Real 5G, field generalisation, manufacturer limits, external deployment, avoided downtime and validated failure probabilities remain unverified.
+- Known implementation limits include a single in-process collector, synthetic reference calibration, provisional service durations, and a roughly 1.3 MB uncompressed frontend bundle.
+
 <details>
 <summary>Plant illustration source</summary>
 

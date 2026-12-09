@@ -7,6 +7,7 @@ import { Impact, Maintenance } from './MaintenanceViews'
 import { Badge, Empty, Hint, Select } from './ui'
 import { ExportsPanel } from './ExportsPanel'
 import type { Connectivity } from './api'
+import { demoSteps } from './demo'
 
 const navigation = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -40,6 +41,8 @@ export function App() {
   const [run, setRun] = useState<Run | null>(null)
   const [hour, setHour] = useState(0)
   const [playing, setPlaying] = useState(false)
+  const [demoStage,setDemoStage]=useState(-1)
+  const [playbackMs,setPlaybackMs]=useState(1250)
   const [scenario, setScenario] = useState(new URLSearchParams(location.search).get('demo') ?? 'pump_bearing')
   const [demoError, setDemoError] = useState('')
   const [demoLoading, setDemoLoading] = useState(false)
@@ -49,10 +52,10 @@ export function App() {
   const at = run ? replayTime(run, hour) : undefined
   const analysisPath = run ? `${base}/demo/runs/${run.id}/analysis` : `${base}/analysis`
   const streamQuery = `source=${source}`
-  const state = useApi<Analysis>(`${analysisPath}${run ? query({ at }) : `?${streamQuery}`}`, run ? 0 : revision, Boolean(run))
+  const state = useApi<Analysis>(`${analysisPath}${run ? query({ at }) : `?${streamQuery}`}`, revision, Boolean(run))
   const snapshot = state.url.startsWith(analysisPath + '?') ? state.data : undefined
   const noticeState = useApi<Notice[]>(run ? `${base}/demo/runs/${run.id}/notifications?limit=500` :
-    `${base}/notifications?${streamQuery}&limit=500`, run ? 0 : revision)
+    `${base}/notifications?${streamQuery}&limit=500`, revision)
   const notices = [...(noticeState.data ?? [])].filter(item => !at || Date.parse(item.timestamp) <= Date.parse(at))
     .sort((a, b) => b.notification_id - a.notification_id)
   const readKey = `pulseplant-read-${run?.id ?? source}`
@@ -77,9 +80,9 @@ export function App() {
   useEffect(() => {
     if (!playing || !run) return
     if (hour >= run.duration_hours - 1) { setPlaying(false); return }
-    const timer = window.setTimeout(() => setHour(value => value + 1), 1250)
+    const timer = window.setTimeout(() => setHour(value => value + 1), playbackMs)
     return () => clearTimeout(timer)
-  }, [playing, run, hour])
+  }, [playing, run, hour, playbackMs])
 
   const navigate = (page: Page, asset = route.asset) => {
     history.pushState(null, '', `#${page}${page === 'overview' ? '' : '/' + asset}`)
@@ -90,8 +93,9 @@ export function App() {
   const launch = async (key: string, startHour: number) => {
     setDemoLoading(true); setDemoError(''); setPlaying(false)
     try {
-      const loaded = await send<Run>(`${base}/demo/runs`, 'POST', { scenario: key, seed: 27 })
+      const loaded = await send<Run>(`${base}/demo/runs`, 'POST', { scenario: key, seed: 27, fresh_session:true })
       setRun(loaded); setHour(Math.min(startHour, loaded.duration_hours - 1)); setDialog(null)
+      setDemoStage(key==='main_demo'?0:-1)
     } catch (cause) { setDemoError((cause as Error).message); setDialog('demo') }
     finally { setDemoLoading(false) }
   }
@@ -130,7 +134,7 @@ export function App() {
       case 'equipment': return <EquipmentView key={selected} catalog={catalog} selected={selected} diagnosis={diagnostic} args={params} revision={run ? 0 : revision} navigate={navigate} />
       case 'insights': return <Insights catalog={catalog} snapshot={snapshot} selected={selected} navigate={navigate} />
       case 'diagnostics': return <Diagnostics catalog={catalog} snapshot={snapshot} selected={selected} navigate={navigate} args={params} revision={run?0:revision} />
-      case 'maintenance': return <Maintenance catalog={catalog} snapshot={snapshot} selected={selected} args={params} revision={run ? 0 : revision} demo={Boolean(run)} notices={notices} refresh={refresh} navigate={navigate} />
+      case 'maintenance': return <Maintenance catalog={catalog} snapshot={snapshot} selected={selected} args={params} revision={revision} demo={Boolean(run)} notices={notices} refresh={refresh} navigate={navigate} initialTab={demoStage===8?'priority':demoStage===9?'verify':'plan'} />
       case 'impact': return <Impact catalog={catalog} selected={selected} diagnosis={diagnostic} args={params} revision={run ? 0 : revision} navigate={navigate} />
     }
   }
@@ -169,9 +173,19 @@ export function App() {
         {run && <section className="replay-banner" aria-label="Demo playback"><div><span className="neutral-tag"><CirclePlay size={15} /> Demo Mode</span><strong>{run.label}</strong></div>
           <div className="replay-controls">
             <button className="icon-button" aria-label={playing ? 'Pause replay' : 'Play replay'} onClick={() => { if (hour >= run.duration_hours - 1) setHour(0); setPlaying(!playing) }}>{playing ? <Pause size={18} /> : <Play size={18} />}</button>
-            <button className="icon-button" aria-label="Reset replay" onClick={() => { setHour(0); setPlaying(false) }}><RotateCcw size={17} /></button>
+            <button className="icon-button" aria-label="Reset replay" onClick={() => { void launch(run.scenario,run.scenario==='main_demo'?7:0); }}><RotateCcw size={17} /></button>
             <input aria-label="Demo hour" type="range" value={hour} min="0" max={run.duration_hours - 1} onChange={e => { setHour(Number(e.target.value)); setPlaying(false) }} /><span>{date(at)} MYT</span>
           </div><button className="text-button" onClick={exitDemo}>Exit demo</button></section>}
+        {run&&<section className="presenter-controls" aria-label="Presenter controls">
+          <span>Presenter session · Simulated equipment time {date(at)} MYT</span>
+          <label>Playback<Select aria-label="Playback speed" value={playbackMs} onChange={e=>setPlaybackMs(Number(e.target.value))}>
+            <option value="2500">1 simulated hour / 2.5 s</option><option value="1250">1 simulated hour / 1.25 s</option><option value="500">1 simulated hour / 0.5 s</option>
+          </Select></label>
+          {run.scenario==='main_demo'&&demoStage>=0&&<><strong>{demoStage+1}/{demoSteps.length} · {demoSteps[demoStage].title}</strong>
+            <button className="button secondary" disabled={demoStage===0} onClick={()=>{const step=demoStage-1;setDemoStage(step);setHour(demoSteps[step].hour);setPlaying(false);navigate(demoSteps[step].page,'PMP-02')}}>Previous demo stage</button>
+            <button className="button primary" disabled={demoStage===demoSteps.length-1} onClick={()=>{const step=demoStage+1;setDemoStage(step);setHour(demoSteps[step].hour);setPlaying(false);navigate(demoSteps[step].page,'PMP-02')}}>Next demo stage</button></>}
+          <button className="text-button" onClick={()=>setDialog('demo')}>Change scenario</button>
+        </section>}
         {connectionError && snapshot && <Hint alert>Connection interrupted. Showing the last loaded analysis.</Hint>}
         {source === 'reported_unverified' && !run && snapshot?.calibration_note && <Hint>{snapshot.calibration_note}</Hint>}
         {source==='reported_unverified'&&!run&&connectivity.data?.equipment.some(item=>item.transport_metadata?.synthetic_reported)&&
@@ -181,6 +195,7 @@ export function App() {
     </div>
     {dialog === 'demo' && <Dialog title="Demo Mode" close={() => setDialog(null)}><form className="dialog-body" onSubmit={(e: FormEvent) => { e.preventDefault(); void launch(scenario, 0) }}>
       <p>Replay a reproducible synthetic scenario. The live workspace keeps collecting and analysing data.</p>
+      <button type="button" className="button primary" disabled={demoLoading} onClick={()=>{void launch('main_demo',7);navigate('overview','PMP-02')}}>Start main demonstration</button>
       <label>Scenario<Select aria-label="Demo scenario" value={scenario} onChange={e => setScenario(e.target.value)}>
         {!scenarios.data?.some(item => item.id === scenario) && <option value={scenario}>{human(scenario)}</option>}
         {scenarios.data?.map(item => <option value={item.id} key={item.id}>{item.label}</option>)}

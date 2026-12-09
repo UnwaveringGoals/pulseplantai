@@ -25,6 +25,8 @@ class Scenario:
 
 
 SCENARIOS = {
+    "main_demo": Scenario("Guided plant maintenance demonstration", 24, 60, "PMP-02", "PMP-02.bearing",
+                          ("CHL-01", "CL-01"), "restored"),
     "healthy": Scenario("Healthy operation"),
     "hot_weather": Scenario("Hot weather and high cooling demand", 24, 48),
     "startup_surge": Scenario("Temporary startup surge", 32, 33),
@@ -76,6 +78,14 @@ class Frame:
 
 
 def demo_conditions(key: str, step: int) -> Conditions:
+    if key == "main_demo":
+        if 12 <= step < 24:
+            return Conditions(heatwave=True)
+        if 24 <= step < 48:
+            return demo_conditions("pump_bearing", step-8)
+        if 48 <= step < 60:
+            return demo_conditions("accelerated", 40+(step-48)*2)
+        return Conditions()
     scenario = SCENARIOS[key]
     if not scenario.start <= step < scenario.end:
         return Conditions()
@@ -254,7 +264,7 @@ def demo_records(key: str):
     if scenario.maintenance:
         maintenance.append({
             "equipment_id": "PMP-02", "component_id": "PMP-02.bearing",
-            "performed_at": (DEMO_START + timedelta(hours=48)).isoformat(),
+            "performed_at": (DEMO_START + timedelta(hours=60 if key == "main_demo" else 48)).isoformat(),
             "action": "Service pump bearing and check alignment",
             "outcome": scenario.maintenance, "provenance": "synthetic_ground_truth",
         })

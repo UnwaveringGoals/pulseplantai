@@ -61,6 +61,16 @@ python -m pulseplant.transmit --network 5g_hotspot --scenario pump_bearing --sta
 Use `--count 1` for a single batch. Each batch contains actual current timestamps and synthetic equipment measurements. `--step-seconds` controls how quickly the existing 72-hour scenario advances in a presentation. Scenario names remain receipt metadata and do not enter the AI model. A network error stops transmission without buffering or retries. Latency printed by the script is the HTTP request/response duration, including server work.
 
 Credentials are sent as a Bearer header, excluded from exports, and never included in URLs. The transmitter requires HTTPS for remote destinations and refuses redirects. No externally accessible deployment or actual 5G test is included in this local workspace.
+
+## Hackathon presentation
+
+Open Demo Mode and choose **Start main demonstration**. Use **Next demo stage** to walk through healthy operation, hot weather, pump deterioration, evidence, 3D guidance, forecasts, scheduling, accelerated deterioration, completion and impact. Playback speed is adjustable. Equipment time is explicitly simulated.
+
+At the scheduling stage, choose a proposed window and approve the simulated plan. At the completion stage, enter simulated findings and approve completion, then advance to the final stage for comparable recovery observations. Reset creates a fresh isolated session. Individual electrical-interruption, sensor-fault and loop-blockage scenarios remain available in Demo Mode.
+
+Run `python -m pulseplant.evaluate` to reproduce the held-out comparison. Results and implementation diagrams are saved in `outputs/evaluation.md`, `outputs/evaluation.json` and `outputs/implementation-diagrams.md`.
+
+For deployment, build the frontend, install the pinned Python requirements, and run Uvicorn behind your hosting provider's HTTPS reverse proxy with persistent SQLite storage. Set the ingestion token in the host's secret environment. Apply operator authentication to dashboard and maintenance routes at the proxy. Run a single app worker because the collector is in-process. The local preview uses loopback. External hosting and actual 5G transmission remain unverified.
 - Use **Maintenance & Scheduling** to compare interventions, save a maintenance window, review priority changes, or record completed work. Demo playback keeps the live records separate.
 - For an end-to-end maintenance example, open the [successful recovery replay](http://127.0.0.1:8000/?demo=recovery_success#maintenance/PMP-02), select **Recovery verification**, then open **Impact & Sustainability**. Cost estimates use the tariff you enter and energy differences across matched observation intervals.
 

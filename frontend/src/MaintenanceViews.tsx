@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { ArrowRight, CalendarCheck, CalendarClock, CheckCircle2, ChevronRight, Clock3, Leaf, ListChecks, Wrench, Zap } from 'lucide-react'
 import { type Analysis, type Asset, type Diagnostic, type Notice, type Recovery, type Schedule, type Window, base, date, human, priority, query, riskText, rounded, send, time, useApi } from './api'
 import { EquipmentPicker, type Navigate } from './PlantViews'
@@ -7,11 +7,12 @@ import { Badge, Card, Empty, Heading, Hint, Term } from './ui'
 type Args = Record<string, string | undefined>
 const formTime = (value: string) => new Date(Date.parse(value) + 8 * 3600000).toISOString().slice(0, 16)
 
-export function Maintenance({ catalog, snapshot, selected, args, revision, demo, notices, refresh, navigate }: {
+export function Maintenance({ catalog, snapshot, selected, args, revision, demo, notices, refresh, navigate, initialTab='plan' }: {
   catalog: Asset[]; snapshot: Analysis; selected: string; args: Args; revision: number; demo: boolean;
-  notices: Notice[]; refresh: () => void; navigate: Navigate
+  notices: Notice[]; refresh: () => void; navigate: Navigate;initialTab?:string
 }) {
-  const [tab, setTab] = useState('plan')
+  const [tab, setTab] = useState(initialTab)
+  useEffect(()=>setTab(initialTab),[initialTab])
   const d = snapshot.equipment.find(item => item.equipment_id === selected)!
   return <>
     <Heading title="Maintenance & scheduling" description="Compare interventions, check low-demand windows and verify completed work."
@@ -53,8 +54,10 @@ function Plan({ diagnosis: d, args, revision, demo, refresh }: {
     event.preventDefault()
     setMessage(''); setError(''); setSaving(true)
     try {
-      const result = await send<{ schedule_unsuitable: boolean }>(`${base}/maintenance-plans/${d.equipment_id}${query({ source: args.source })}`, 'PUT',
-        { planned_at: `${start}:00+08:00`, duration_minutes: option.duration })
+      const result = demo ? await send<{schedule_unsuitable:boolean}>(base+'/demo/runs/'+args.run_id+'/actions','POST',
+        {equipment_id:d.equipment_id,kind:'schedule',at:args.at,planned_at:`${start}:00+08:00`,duration_minutes:option.duration,approved:true}) :
+        await send<{ schedule_unsuitable: boolean }>(`${base}/maintenance-plans/${d.equipment_id}${query({ source: args.source })}`, 'PUT',
+          { planned_at: `${start}:00+08:00`, duration_minutes: option.duration })
       setMessage(result.schedule_unsuitable ? 'Plan saved. This date needs review against the intervention deadline.' : 'Maintenance plan saved.')
       refresh()
     } catch (cause) { setError((cause as Error).message) } finally { setSaving(false) }
@@ -83,19 +86,19 @@ function Plan({ diagnosis: d, args, revision, demo, refresh }: {
     <Card title="Recommended maintenance windows" subtitle="Times shown in Malaysia Time (MYT)">
       {planning.error ? <Empty title="Windows unavailable" error>{planning.error}</Empty> :
         schedule?.windows.length ? <div className="table-wrap"><table><thead><tr><th>Start</th><th>Finish</th><th>Load period</th>
-          <th><Term title="Median historical cooling demand for comparable hours.">Expected cooling demand</Term></th>{!demo && <th>Plan</th>}</tr></thead>
+          <th><Term title="Median historical cooling demand for comparable hours.">Expected cooling demand</Term></th><th>Plan</th></tr></thead>
           <tbody>{schedule.windows.map(window => <tr key={window.start}><td>{date(window.start)}</td><td>{date(window.end)}</td>
             <td><Badge severity={window.load_period === 'Off-peak' ? 'normal' : 'warning'}>{window.load_period}</Badge></td>
             <td>{rounded(window.expected_demand_percent)}%</td>
-            {!demo && <td><button className="text-button" onClick={() => useWindow(window)}>Use this window</button></td>}</tr>)}</tbody></table></div> :
+            <td><button className="text-button" onClick={() => useWindow(window)}>Use this window</button></td></tr>)}</tbody></table></div> :
           schedule ? <Empty title="No window fits before the deadline">{d.recommended_intervention ?? 'Review the duration or assess alternative operational arrangements.'}</Empty> :
             <div className="loading">Finding windows…</div>}
-      {demo ? <Hint>Replay windows are illustrative. Switch to live operations to save a plan.</Hint> :
+      {demo && <Hint>Approving this window records a simulated plan in the isolated presenter session.</Hint>}
         <form className="compact-form" onSubmit={save}>
           <label>Planned start (MYT)<input aria-label="Planned start (MYT)" type="datetime-local" required value={start} onChange={e => setStart(e.target.value)} /></label>
           <button type="submit" className="button primary" disabled={saving || !start}><CalendarCheck size={17} /> {saving ? 'Saving…' : 'Approve & save plan'}</button>
           {message && <p role="status">{message}</p>}{error && <p role="alert" className="form-error">{error}</p>}
-        </form>}
+        </form>
     </Card>
   </>
 }
@@ -149,12 +152,16 @@ function RecoveryView({ selected, args, revision, demo, refresh, navigate }: {
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
   const [sending, setSending] = useState(false)
+  const [approved,setApproved]=useState(false)
   const record = async (event: FormEvent) => {
     event.preventDefault()
     setStatus(''); setError(''); setSending(true)
     try {
-      await send(`${base}/completed-maintenance/${selected}${query({ source: args.source })}`, 'POST',
-        { action, performed_at: when ? `${when}:00+08:00` : new Date().toISOString() })
+      if(demo) {
+        await send(base+'/demo/runs/'+args.run_id+'/actions','POST',
+          {equipment_id:selected,kind:'completion',at:args.at,approved,findings:action})
+      }else await send(`${base}/completed-maintenance/${selected}${query({ source: args.source })}`, 'POST',
+          { action, performed_at: when ? `${when}:00+08:00` : new Date().toISOString() })
       setStatus('Maintenance recorded. Recovery is checked against subsequent comparable readings.')
       setAction(''); setWhen(''); refresh()
     } catch (cause) { setError((cause as Error).message) } finally { setSending(false) }
@@ -173,12 +180,13 @@ function RecoveryView({ selected, args, revision, demo, refresh, navigate }: {
       </>}
     </Card>
     <Card title="Record completed maintenance" action={<Wrench className="muted" size={20} />}>
-      {demo ? <Hint>Replay maintenance is read-only. The successful and unsuccessful recovery scenarios include a service event.</Hint> :
+      {demo && <Hint>Completion is recorded at the current simulated equipment time. Advance playback to obtain subsequent recovery observations.</Hint>}
         <form className="record-form" onSubmit={record}><label>Work completed<textarea required minLength={4} maxLength={300} value={action} onChange={e => setAction(e.target.value)} placeholder="Describe the work performed" /></label>
-          <label>Completion time (MYT)<input type="datetime-local" value={when} onChange={e => setWhen(e.target.value)} /><small>Leave blank to record completion now.</small></label>
-          <button className="button primary" type="submit" disabled={sending || action.trim().length < 4}>{sending ? 'Recording…' : 'Record maintenance'}</button>
+          {!demo&&<label>Completion time (MYT)<input type="datetime-local" value={when} onChange={e => setWhen(e.target.value)} /><small>Leave blank to record completion now.</small></label>}
+          {demo&&<label><span><input type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)}/> Approve simulated maintenance completion</span></label>}
+          <button className="button primary" type="submit" disabled={sending || action.trim().length < 4 || (demo&&!approved)}>{sending ? 'Recording…' : demo?'Record simulated completion':'Record maintenance'}</button>
           {error && <p className="form-error" role="alert">{error}</p>}{status && <p role="status">{status}</p>}
-        </form>}
+        </form>
     </Card>
   </div>
 }

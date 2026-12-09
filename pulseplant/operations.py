@@ -40,6 +40,17 @@ class WorkOrderUpdate(BaseModel):
     engineering_approved: bool = False
 
 
+class DemoAction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    equipment_id: str
+    kind: Literal["schedule", "completion"]
+    at: AwareDatetime
+    planned_at: AwareDatetime | None = None
+    duration_minutes: int = Field(default=90, ge=15, le=480)
+    approved: bool = False
+    findings: str = Field(default="Simulated inspection and maintenance", min_length=4, max_length=500)
+
+
 def select_asset(equipment_id):
     if equipment_id not in EQUIPMENT:
         raise HTTPException(404, "Equipment not found")
@@ -157,6 +168,38 @@ def setup_operations(store, intelligence, require_demo):
     def snapshot_at(dataset, source, now):
         return (store.analysis_snapshot("live", source) if dataset == "live"
                 else intelligence.at_demo_time(dataset, now))
+
+    @router.post("/demo/runs/{run_id}/actions")
+    def demo_action(run_id: str, body: DemoAction):
+        metadata = require_demo(run_id)
+        if not metadata.get("presenter_session"):
+            raise HTTPException(409, "Start a fresh presenter session before recording simulated actions")
+        select_asset(body.equipment_id)
+        dataset, provenance, now = data_context("synthetic", run_id, body.at)
+        if not body.approved:
+            raise HTTPException(422, "Explicit presenter approval is required")
+        if body.kind == "schedule":
+            if body.planned_at is None or body.planned_at < now:
+                raise HTTPException(422, "Choose a future simulated maintenance start")
+            diagnosis = diagnosis_at(dataset, provenance, now, body.equipment_id)
+            end = body.planned_at+timedelta(minutes=body.duration_minutes)
+            if diagnosis["intervention_deadline"] and end > datetime.fromisoformat(diagnosis["intervention_deadline"]):
+                raise HTTPException(422, "This window ends after the current intervention deadline")
+            store.set_maintenance_plan(dataset, provenance, body.equipment_id, body.planned_at, body.duration_minutes)
+        else:
+            record = {"equipment_id":body.equipment_id,"performed_at":now.isoformat(),
+                      "action":body.findings,"provenance":"synthetic","record_type":"completed_maintenance"}
+            with store.connect() as db:
+                exists = db.execute("SELECT 1 FROM maintenance WHERE dataset_id=? AND happened_at=? AND equipment_id=?",
+                                    (dataset,now.isoformat(),body.equipment_id)).fetchone()
+                if not exists:
+                    store._write_records(db,dataset,(),(record,))
+        with store.connect() as db:
+            db.execute("DELETE FROM analysis_snapshots WHERE dataset_id=?", (dataset,))
+            db.execute("DELETE FROM analysis_notifications WHERE dataset_id=?", (dataset,))
+        intelligence.replay(dataset)
+        return {"status":"simulated_action_recorded","kind":body.kind,"equipment_id":body.equipment_id,
+                "simulated_at":now.isoformat(),"recorded_at":datetime.now(LOCAL_TZ).isoformat()}
 
     @router.get("/solutions")
     def solutions(source: Source = "synthetic", run_id: str | None = None, at: AwareDatetime | None = None):

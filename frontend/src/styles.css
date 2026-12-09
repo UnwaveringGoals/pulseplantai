@@ -223,6 +223,8 @@ progress::-moz-progress-bar { background: currentColor; border-radius: 8px; }
 .viewport-label { position: absolute; left: 13px; top: 13px; display: flex; gap: 8px; align-items: center; padding: 7px 9px; border: 1px solid #5d7d8b; border-radius: 7px; font-size: .74rem; color: #d5f4f2; background: #142d40; }
 .plant3d {padding:0 12px 12px}
 .solution-workspace {display:grid;gap:18px}
+.presenter-controls {display:flex;flex-wrap:wrap;gap:9px;align-items:center;padding:12px;background:#edf5f7;border:1px solid #c6dce3;border-radius:9px;font-size:.8rem}
+.presenter-controls label {display:flex;gap:8px;align-items:center}
 .solution-workspace .option {display:block}
 .guide-annotation {position:absolute;bottom:10px;left:10px;right:10px;padding:10px;border:1px solid #bbcfd9;border-radius:8px;background:#ffffffed;font-size:.8rem;line-height:1.4}
 .guide-annotation .card-actions {padding:8px 0 0;gap:6px}

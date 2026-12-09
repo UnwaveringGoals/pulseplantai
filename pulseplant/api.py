@@ -70,6 +70,7 @@ class DemoRequest(BaseModel):
 
     scenario: str
     seed: int | None = Field(default=None, strict=True, ge=-(2**31), lt=2**31)
+    fresh_session: bool = False
 
 
 class MaintenancePlan(BaseModel):
@@ -220,13 +221,20 @@ def create_app(settings: Settings | None = None):
         seed = settings.seed if request.seed is None else request.seed
         signature = encode([DEMO_MODEL_VERSION, request.scenario, seed, asdict(settings.baselines)])
         run_id = hashlib.sha256(signature.encode()).hexdigest()[:24]
+        if request.fresh_session:
+            import uuid
+            run_id = uuid.uuid4().hex[:24]
         metadata = {
             "id": run_id, "mode": "demo", "provenance": "synthetic",
             "scenario": request.scenario, "label": scenario.label, "seed": seed,
             "start": DEMO_START.isoformat(), "duration_hours": DEMO_HOURS,
             "reference_baselines": asdict(settings.baselines),
+            "presenter_session": request.fresh_session,
+            "created_at": datetime.now(LOCAL_TZ).isoformat() if request.fresh_session else None,
         }
         incidents, maintenance = demo_records(request.scenario)
+        if request.fresh_session:
+            maintenance = []
         store.write_demo(run_id, metadata, demo_frames(request.scenario, seed, settings.baselines),
                          incidents, maintenance)
         intelligence.replay(run_id)

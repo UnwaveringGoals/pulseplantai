@@ -1,0 +1,379 @@
+{
+  "training": "720 healthy hourly frames per asset, seed 42, preceding the test period",
+  "held_out_seeds": [
+    101,
+    202,
+    303
+  ],
+  "normal_scenarios": [
+    "healthy",
+    "hot_weather",
+    "startup_surge"
+  ],
+  "fault_scenarios": [
+    "pump_bearing",
+    "chiller_deterioration",
+    "loop_blockage",
+    "lift_motor",
+    "lift_door",
+    "accelerated"
+  ],
+  "metrics": {
+    "contextual": {
+      "normal_equipment_samples": 3105,
+      "false_positive_samples": 0,
+      "fault_runs": 18,
+      "detected_runs": 18,
+      "detection_delays_hours": [
+        12,
+        9,
+        7,
+        10,
+        11,
+        8,
+        12,
+        10,
+        7,
+        10,
+        11,
+        8,
+        12,
+        9,
+        7,
+        11,
+        11,
+        8
+      ],
+      "false_positive_rate": 0.0,
+      "mean_detection_delay_hours": 9.61111111111111
+    },
+    "fixed_threshold": {
+      "normal_equipment_samples": 3105,
+      "false_positive_samples": 11,
+      "fault_runs": 18,
+      "detected_runs": 18,
+      "detection_delays_hours": [
+        12,
+        7,
+        21,
+        20,
+        11,
+        8,
+        12,
+        14,
+        20,
+        20,
+        11,
+        8,
+        12,
+        6,
+        21,
+        20,
+        11,
+        8
+      ],
+      "false_positive_rate": 0.003542673107890499,
+      "mean_detection_delay_hours": 13.444444444444445
+    }
+  },
+  "mean_earlier_detection_hours_on_jointly_detected_runs": 3.8333333333333335,
+  "false_positive_reduction_percent": 100.0,
+  "run_results": [
+    {
+      "seed": 101,
+      "scenario": "pump_bearing",
+      "engine": "contextual",
+      "fault_onset_hour": 8,
+      "first_detection_hour": 20,
+      "detection_delay_hours": 12
+    },
+    {
+      "seed": 101,
+      "scenario": "pump_bearing",
+      "engine": "fixed_threshold",
+      "fault_onset_hour": 8,
+      "first_detection_hour": 20,
+      "detection_delay_hours": 12
+    },
+    {
+      "seed": 101,
+      "scenario": "chiller_deterioration",
+      "engine": "contextual",
+      "fault_onset_hour": 8,
+      "first_detection_hour": 17,
+      "detection_delay_hours": 9
+    },
+    {
+      "seed": 101,
+      "scenario": "chiller_deterioration",
+      "engine": "fixed_threshold",
+      "fault_onset_hour": 8,
+      "first_detection_hour": 15,
+      "detection_delay_hours": 7
+    },
+    {
+      "seed": 101,
+      "scenario": "loop_blockage",
+      "engine": "contextual",
+      "fault_onset_hour": 16,
+      "first_detection_hour": 23,
+      "detection_delay_hours": 7
+    },
+    {
+      "seed": 101,
+      "scenario": "loop_blockage",
+      "engine": "fixed_threshold",
+      "fault_onset_hour": 16,
+      "first_detection_hour": 37,
+      "detection_delay_hours": 21
+    },
+    {
+      "seed": 101,
+      "scenario": "lift_motor",
+      "engine": "contextual",
+      "fault_onset_hour": 8,
+      "first_detection_hour": 18,
+      "detection_delay_hours": 10
+    },
+    {
+      "seed": 101,
+      "scenario": "lift_motor",
+      "engine": "fixed_threshold",
+      "fault_onset_hour": 8,
+      "first_detection_hour": 28,
+      "detection_delay_hours": 20
+    },
+    {
+      "seed": 101,
+      "scenario": "lift_door",
+      "engine": "contextual",
+      "fault_onset_hour": 8,
+      "first_detection_hour": 19,
+      "detection_delay_hours": 11
+    },
+    {
+      "seed": 101,
+      "scenario": "lift_door",
+      "engine": "fixed_threshold",
+      "fault_onset_hour": 8,
+      "first_detection_hour": 19,
+      "detection_delay_hours": 11
+    },
+    {
+      "seed": 101,
+      "scenario": "accelerated",
+      "engine": "contextual",
+      "fault_onset_hour": 24,
+      "first_detection_hour": 32,
+      "detection_delay_hours": 8
+    },
+    {
+      "seed": 101,
+      "scenario": "accelerated",
+      "engine": "fixed_threshold",
+      "fault_onset_hour": 24,
+      "first_detection_hour": 32,
+      "detection_delay_hours": 8
+    },
+    {
+      "seed": 202,
+      "scenario": "pump_bearing",
+      "engine": "contextual",
+      "fault_onset_hour": 8,
+      "first_detection_hour": 20,
+      "detection_delay_hours": 12
+    },
+    {
+      "seed": 202,
+      "scenario": "pump_bearing",
+      "engine": "fixed_threshold",
+      "fault_onset_hour": 8,
+      "first_detection_hour": 20,
+      "detection_delay_hours": 12
+    },
+    {
+      "seed": 202,
+      "scenario": "chiller_deterioration",
+      "engine": "contextual",
+      "fault_onset_hour": 8,
+      "first_detection_hour": 18,
+      "detection_delay_hours": 10
+    },
+    {
+      "seed": 202,
+      "scenario": "chiller_deterioration",
+      "engine": "fixed_threshold",
+      "fault_onset_hour": 8,
+      "first_detection_hour": 22,
+      "detection_delay_hours": 14
+    },
+    {
+      "seed": 202,
+      "scenario": "loop_blockage",
+      "engine": "contextual",
+      "fault_onset_hour": 16,
+      "first_detection_hour": 23,
+      "detection_delay_hours": 7
+    },
+    {
+      "seed": 202,
+      "scenario": "loop_blockage",
+      "engine": "fixed_threshold",
+      "fault_onset_hour": 16,
+      "first_detection_hour": 36,
+      "detection_delay_hours": 20
+    },
+    {
+      "seed": 202,
+      "scenario": "lift_motor",
+      "engine": "contextual",
+      "fault_onset_hour": 8,
+      "first_detection_hour": 18,
+      "detection_delay_hours": 10
+    },
+    {
+      "seed": 202,
+      "scenario": "lift_motor",
+      "engine": "fixed_threshold",
+      "fault_onset_hour": 8,
+      "first_detection_hour": 28,
+      "detection_delay_hours": 20
+    },
+    {
+      "seed": 202,
+      "scenario": "lift_door",
+      "engine": "contextual",
+      "fault_onset_hour": 8,
+      "first_detection_hour": 19,
+      "detection_delay_hours": 11
+    },
+    {
+      "seed": 202,
+      "scenario": "lift_door",
+      "engine": "fixed_threshold",
+      "fault_onset_hour": 8,
+      "first_detection_hour": 19,
+      "detection_delay_hours": 11
+    },
+    {
+      "seed": 202,
+      "scenario": "accelerated",
+      "engine": "contextual",
+      "fault_onset_hour": 24,
+      "first_detection_hour": 32,
+      "detection_delay_hours": 8
+    },
+    {
+      "seed": 202,
+      "scenario": "accelerated",
+      "engine": "fixed_threshold",
+      "fault_onset_hour": 24,
+      "first_detection_hour": 32,
+      "detection_delay_hours": 8
+    },
+    {
+      "seed": 303,
+      "scenario": "pump_bearing",
+      "engine": "contextual",
+      "fault_onset_hour": 8,
+      "first_detection_hour": 20,
+      "detection_delay_hours": 12
+    },
+    {
+      "seed": 303,
+      "scenario": "pump_bearing",
+      "engine": "fixed_threshold",
+      "fault_onset_hour": 8,
+      "first_detection_hour": 20,
+      "detection_delay_hours": 12
+    },
+    {
+      "seed": 303,
+      "scenario": "chiller_deterioration",
+      "engine": "contextual",
+      "fault_onset_hour": 8,
+      "first_detection_hour": 17,
+      "detection_delay_hours": 9
+    },
+    {
+      "seed": 303,
+      "scenario": "chiller_deterioration",
+      "engine": "fixed_threshold",
+      "fault_onset_hour": 8,
+      "first_detection_hour": 14,
+      "detection_delay_hours": 6
+    },
+    {
+      "seed": 303,
+      "scenario": "loop_blockage",
+      "engine": "contextual",
+      "fault_onset_hour": 16,
+      "first_detection_hour": 23,
+      "detection_delay_hours": 7
+    },
+    {
+      "seed": 303,
+      "scenario": "loop_blockage",
+      "engine": "fixed_threshold",
+      "fault_onset_hour": 16,
+      "first_detection_hour": 37,
+      "detection_delay_hours": 21
+    },
+    {
+      "seed": 303,
+      "scenario": "lift_motor",
+      "engine": "contextual",
+      "fault_onset_hour": 8,
+      "first_detection_hour": 19,
+      "detection_delay_hours": 11
+    },
+    {
+      "seed": 303,
+      "scenario": "lift_motor",
+      "engine": "fixed_threshold",
+      "fault_onset_hour": 8,
+      "first_detection_hour": 28,
+      "detection_delay_hours": 20
+    },
+    {
+      "seed": 303,
+      "scenario": "lift_door",
+      "engine": "contextual",
+      "fault_onset_hour": 8,
+      "first_detection_hour": 19,
+      "detection_delay_hours": 11
+    },
+    {
+      "seed": 303,
+      "scenario": "lift_door",
+      "engine": "fixed_threshold",
+      "fault_onset_hour": 8,
+      "first_detection_hour": 19,
+      "detection_delay_hours": 11
+    },
+    {
+      "seed": 303,
+      "scenario": "accelerated",
+      "engine": "contextual",
+      "fault_onset_hour": 24,
+      "first_detection_hour": 32,
+      "detection_delay_hours": 8
+    },
+    {
+      "seed": 303,
+      "scenario": "accelerated",
+      "engine": "fixed_threshold",
+      "fault_onset_hour": 24,
+      "first_detection_hour": 32,
+      "detection_delay_hours": 8
+    }
+  ],
+  "limitations": [
+    "Synthetic observations from the same simulator family as training. Field generalisation is unverified.",
+    "Fixed thresholds use median plus directional 97th-percentile absolute residual bands times 1.4, with engineering floors.",
+    "Both methods use identical sustained-pattern, plausibility, startup and direct-safety gates.",
+    "False positives count equipment-time samples in known normal scenarios after three warm-up hours.",
+    "Detection delay is relative to injected deterioration onset. Earlier-detection advantage is relative to the fixed-threshold comparator.",
+    "No catastrophic failure date, validated failure probability or avoided downtime is established."
+  ]
+}
