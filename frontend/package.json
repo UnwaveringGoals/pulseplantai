@@ -1,0 +1,25 @@
+{
+  "name": "pulseplant-dashboard",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && node build.mjs",
+    "watch": "node build.mjs --watch"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.2.8",
+    "@types/three": "^0.187.0",
+    "lucide-react": "^0.562.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "recharts": "^3.6.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "esbuild-wasm": "^0.27.0",
+    "typescript": "^5.9.3"
+  }
+}
