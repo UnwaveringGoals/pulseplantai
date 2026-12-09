@@ -123,3 +123,12 @@ Use a fresh database path to regenerate the initial 30-day history with differen
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
+
+
+### CAD inspection
+
+Open **3D Diagnostics & Solutions** for the square engineering plant room. Use the five presets or drag/wheel/right-drag for orbit/zoom/pan. **Housing inspection** reveals only the selected equipment; **Inspect internal component** and direct mesh clicks select the existing backend component IDs. **Restore opaque housing** returns the assembled view. Mechanical motion and guided-stage playback have separate pause controls.
+
+Demo scenarios still generate telemetry for the shared AI engine. Select pump, chiller or cooling-loop deterioration and advance the replay to inspect their evidence-based solution stages. Completing a visual guide never records maintenance or verifies recovery. Expand **Mechanical motion & inspection assumptions** for speed scaling, geometry and telemetry limits.
+
+Run the frontend kinematics/geometry and route regressions with `node --test frontend/mechanics.test.mjs frontend/navigation.test.mjs`.

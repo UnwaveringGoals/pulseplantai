@@ -8,6 +8,20 @@ export type Intervention = {
   stages:{title:string;text:string;view:number}[];
 }
 export type Guide = { intervention:Intervention; stage:number; token:number }
+
+export function QuickSolution({selected,args,revision,guide,setGuide}:{selected:string;args:Record<string,string|undefined>;revision:number;guide:Guide|null;setGuide:(guide:Guide|null)=>void}) {
+  const result=useApi<{interventions:Record<string,Intervention[]>}>(base+'/solutions'+query(args),revision,args.run_id??args.source??'synthetic')
+  const options=result.data?.interventions[selected]??[]
+  const active=options.find(option=>option.id===guide?.intervention.id)
+  const option=active??options[0]
+  const step=(stage:number)=>{if(option)setGuide({intervention:option,stage,token:Date.now()})}
+  return <div className="quick-solution">{option?<>
+    <label>Inspection & intervention<select aria-label="Guided solution" value={option.id} onChange={e=>{const intervention=options.find(item=>item.id===e.target.value);if(intervention)setGuide({intervention,stage:0,token:Date.now()})}}>{options.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}</select></label>
+    <p>{option.why}</p><small>{human(option.urgency)} · {option.duration_minutes} min planning allowance</small>
+    <details><summary>Impact & prerequisites</summary><p>{option.operational_impact}</p><ul>{option.prerequisites.map(item=><li key={item}>{item}</li>)}</ul></details>
+    {active&&guide?<><strong>Stage {guide.stage+1} of {option.stages.length} · {option.stages[guide.stage].title}</strong><p>{option.stages[guide.stage].text}</p><div className="card-actions"><button className="button secondary" disabled={guide.stage===0} onClick={()=>step(guide.stage-1)}>Previous</button><button className="button primary" disabled={guide.stage===option.stages.length-1} onClick={()=>step(guide.stage+1)}>Next</button><button className="text-button" onClick={()=>step(0)}>Replay</button><button className="text-button" onClick={()=>setGuide(null)}>Reset</button></div></>:<button className="button primary" onClick={()=>step(0)}>Start guided inspection</button>}
+  </>:<Empty title={result.pending?'Loading solutions':'No intervention indicated'}>{result.error??'Continue monitoring. Solutions appear when diagnostic evidence supports investigation.'}</Empty>}</div>
+}
 type Order = {id:string;equipment_id:string;title:string;intervention_id:string;status:string;
   inspection_findings:string;confirmed_fault:string;engineering_approved:boolean;created_at:string}
 type Solutions = {
@@ -20,7 +34,7 @@ export function SolutionPanel({snapshot,selected,args,revision,guide,setGuide,on
   guide:Guide|null;setGuide:(guide:Guide|null)=>void;onPlan:()=>void
 }) {
   const [refresh,setRefresh]=useState(0)
-  const result=useApi<Solutions>(base+'/solutions'+query(args),revision+refresh)
+  const result=useApi<Solutions>(base+'/solutions'+query(args),revision+refresh,args.run_id??args.source??'synthetic')
   const [message,setMessage]=useState('')
   const [busy,setBusy]=useState(false)
   const [findings,setFindings]=useState('')
@@ -60,23 +74,25 @@ export function SolutionPanel({snapshot,selected,args,revision,guide,setGuide,on
     </Card>
     <Card title="Applicable interventions" subtitle="Planning allowances and inspection guidance">
       {result.error?<Empty title="Solutions unavailable" error>{result.error}</Empty>:!options.length?<Empty title="Continue monitoring">Current findings do not support a repair intervention.</Empty>:
-        <div className="option-list">{options.map(option=><article className={'option '+(active?.id===option.id?'chosen':'')} key={option.id}>
+        <div className="option-list">{options.map(option=><article className={'option selectable-surface '+(active?.id===option.id?'chosen':'')} key={option.id}>
           <div><strong>{option.title}</strong><p>{option.why}</p><p>{human(option.urgency)} · {option.duration_minutes} min · Cost requires site estimate</p>
             <p>{option.operational_impact}</p><details><summary>Prerequisites</summary><ul>{option.prerequisites.map(p=><li key={p}>{p}</li>)}</ul></details>
-            <div className="card-actions"><button className="button primary" onClick={()=>setGuide({intervention:option,stage:0,token:Date.now()})}>Start guided solution</button>
+            <div className="card-actions"><button className="button primary surface-action" aria-pressed={active?.id===option.id} onClick={()=>setGuide({intervention:option,stage:0,token:Date.now()})}>Start guided solution</button>
               {!args.run_id&&<button className="button secondary" disabled={busy} onClick={()=>create(option)}>Generate work order</button>}
             </div></div></article>)}</div>}
       <Hint>Guidance is educational and inspection-oriented. Corrective work requires confirmed findings, qualified personnel, engineering approval and the manufacturer procedure.</Hint>
       <div className="card-actions"><button className="button secondary" onClick={onPlan}>Review and approve maintenance schedule</button></div>
     </Card>
-    {guide&&active&&<Card title={'Guided solution · '+active.title} subtitle={'Stage '+(guide.stage+1)+' of '+active.stages.length}>
+    <Card className="guide-progress" title={guide&&active?'Guided solution · '+active.title:'Guided solution'} subtitle={guide&&active?'Stage '+(guide.stage+1)+' of '+active.stages.length:'Choose an applicable intervention to begin'}>
+    {guide&&active?<>
       <div className="details-block"><progress max={active.stages.length} value={guide.stage+1}/><h3>{active.stages[guide.stage].title}</h3><p>{active.stages[guide.stage].text}</p>
         {guide.stage===4&&<p>{active.expected_improvement}</p>}</div>
       <div className="card-actions"><button className="button secondary" disabled={guide.stage===0} onClick={()=>setGuide({...guide,stage:guide.stage-1,token:Date.now()})}>Previous</button>
         <button className="button primary" disabled={guide.stage===4} onClick={()=>setGuide({...guide,stage:guide.stage+1,token:Date.now()})}>Next</button>
         <button className="button secondary" onClick={()=>setGuide({...guide,stage:0,token:Date.now()})}>Replay</button>
         <button className="button secondary" onClick={()=>setGuide(null)}>Reset solution</button></div>
-    </Card>}
+    </>:<div className="details-block">The camera, evidence and inspection guidance update within the same scene when you select a solution.</div>}
+    </Card>
     <Card title="Maintenance priority queue" subtitle="Reassessed from the latest diagnosis across all five units">
       <div className="table-wrap"><table><thead><tr><th>Rank</th><th>Equipment</th><th>Score</th><th>Role</th><th>Deadline</th><th>Reason</th></tr></thead>
         <tbody>{result.data?.tasks.map(task=><tr key={task.equipment_id}><td>{task.rank}</td><th>{task.equipment_id}</th><td>{task.score}</td><td>{human(task.role)}</td><td>{date(task.intervention_deadline)}</td>

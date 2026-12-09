@@ -15,6 +15,7 @@
   --radius: 13px;
   --sidebar: 248px;
 }
+html { scrollbar-gutter:stable; }
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; }
 button, input, textarea, select { font: inherit; }
@@ -106,6 +107,38 @@ input, select, textarea { max-width: 100%; }
 .overview-grid { display: grid; grid-template-columns: minmax(0, 1.86fr) minmax(280px, 1fr); gap: 17px; align-items: start; }
 .stack { display: grid; gap: 16px; align-content: start; min-width: 0; }
 .card { border: 1px solid var(--border); border-radius: var(--radius); background: white; min-width: 0; }
+.card-head > div:first-child {min-width:0}
+.selectable-surface {position:relative}
+.metric.selectable-surface {text-align:left;color:inherit}
+.selectable-surface:has(.surface-action:hover),button.metric:hover,.option:hover {background-color:#edf7f5;border-color:#92bdb6}
+.selectable-surface:focus-within,.selectable-row:focus-within {outline:2px solid #298c99;outline-offset:-2px}
+.surface-action {position:static}
+.surface-action::after {content:'';position:absolute;inset:0;border-radius:inherit}
+.selectable-surface details,.selectable-surface button:not(.surface-action) {position:relative;z-index:2}
+.surface-action:active::after {background:#0879690c}
+.selectable-row {cursor:pointer}
+.selectable-row:hover > td,.selectable-row:hover > th {background:#eff7f5}
+.selectable-row.is-selected > td,.selectable-row.is-selected > th {background:#e3f2ed}
+.selectable-row:active > td,.selectable-row:active > th {background:#cfe8e2}
+.chart-region {min-height:326px;display:grid;align-content:start}
+.chart-region > .empty {min-height:290px;align-items:center}
+.request-state {min-height:38px;padding:8px 16px;color:var(--muted);font-size:.74rem;line-height:1.5}
+.monitor-chart .card-head {min-height:92px;flex-wrap:wrap}
+.monitor-chart .controls {flex-wrap:wrap;min-width:0}
+.monitor-chart .controls .select-wrap:first-child {max-width:100%}
+.analysis-summary .answer-grid {min-height:290px;max-height:380px;overflow:auto;overscroll-behavior:contain}
+.diagnostics-workspace > .stack {max-height:900px;overflow:auto;overscroll-behavior:contain}
+.scene-inspection {min-height:120px;max-height:155px;overflow:auto;overscroll-behavior:contain;overflow-anchor:none}
+.guide-annotation {max-height:45%;overflow:auto;overscroll-behavior:contain}
+.guide-progress {min-height:210px}
+.schedule-region {min-height:185px;overflow-anchor:none}
+.form-feedback {min-height:1.6em;flex-basis:100%}
+.dialog {scrollbar-gutter:stable}
+@media(max-width:800px) {
+  .analysis-summary .answer-grid {min-height:0;max-height:none;overflow:visible}
+  .diagnostics-workspace > .stack {max-height:none;overflow:visible}
+  .monitor-chart .card-head {min-height:0}
+}
 .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 15px 17px 13px; }
 .card-head h2 { font-size: 1.04rem; line-height: 1.3; letter-spacing: -.019em; font-weight: 700; }
 .card-head p { color: var(--muted); margin-top: 4px; font-size: .79rem; line-height: 1.38; }

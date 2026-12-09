@@ -85,12 +85,14 @@ def interventions(d):
             "expected_improvement": expectation,
             "stages": [
                 {"title": "Locate the evidence", "text": d["explanation"], "view": 0},
-                {"title": "Inspect the suspected condition", "text": measurement + " " + inspection, "view": 1},
+                {"title": "Reveal the inspection assembly",
+                 "text": measurement + " The selected housing becomes transparent for illustrative internal inspection; no isolation or repair has been performed.", "view": 1},
+                {"title": "Inspect supported components",
+                 "text": inspection + (" Analytical focus: " + d["component_id"] + "." if d["component_id"] else " Precise component localisation is not established; inspect the equipment generally."), "view": 2},
                 {"title": "Review the proposed intervention",
-                 "text": repair if key == "service" else "Record the independent results and confirm or reject the suspected fault before proposing corrective work.",
-                 "view": 2},
-                {"title": "Verify recovery", "text": verify + " Require sustained comparable measurements.", "view": 3},
-                {"title": "Prevent recurrence", "text": expectation + " Retain confirmed findings and recheck trends after service.", "view": 0},
+                 "text": repair if key == "service" else "Record the independent results and confirm or reject the suspected fault before proposing corrective work.", "view": 2},
+                {"title": "Restore assembly and verify recovery",
+                 "text": verify + " Require completed maintenance records and sustained comparable measurements. " + expectation + " Retain confirmed findings and recheck trends after service.", "view": 0},
             ],
         })
     return result

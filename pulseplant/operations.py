@@ -14,6 +14,7 @@ from .learning import CONTEXT_FIELDS, is_plausible
 from .simulator import LOCAL_TZ
 from .solutions import interventions, rank_tasks
 from .exports import EXPORT_KINDS, export_response
+from .timeseries import chart_observations
 from uuid import uuid4
 
 Source = Literal["synthetic", "reported_unverified"]
@@ -308,26 +309,48 @@ def setup_operations(store, intelligence, require_demo):
                 comparable = False
             expected = model.predict(row) if model and comparable else None
             observed = value if is_plausible(value, units[name]) else None
+            observed_reason = None
+            if observed is None:
+                observed_reason = ("Not applicable while equipment is stopped" if name == "efficiency"
+                                   and row["context"].get("operating_mode") in {"unpowered", "off", "shutdown"}
+                                   else "Measurement missing" if value is None else "Measurement failed plausibility validation")
+            baseline_reason = None
+            if model is None:
+                baseline_reason = "Status signal; numerical baseline is not applicable" if units[name] == "state" else "No learned baseline for this signal"
+            elif not comparable:
+                baseline_reason = ("Baseline comparison deferred during startup or shutdown" if row["context"].get("operating_mode") in {"startup","unpowered","off","shutdown"}
+                                   else "Operating context is incomplete")
             return {"observed": observed, "expected": round(expected, 4) if expected is not None else None,
                     "band": round(model.residual_band, 4) if expected is not None else None,
+                    "observed_reason": observed_reason, "baseline_reason": baseline_reason,
                     "deviation": round(observed - expected, 4) if isinstance(observed, (int, float))
                     and expected is not None else None}
 
         readings = [{"id": name, "unit": unit, **metrics(latest, name)} for name, unit in units.items()] if latest else []
-        buckets = {}
-        for row in rows:
-            stamp = datetime.fromisoformat(row["timestamp"])
-            buckets[int(stamp.timestamp()) // (hours * 30)] = row
+        sampled, gaps = chart_observations(rows, signal, hours*30)
+        interval_total = signal in {"energy_consumption", "cycle_count", "operating_hours"}
         points = []
-        for row in buckets.values():
-            if points and (datetime.fromisoformat(row["timestamp"]) -
-                           datetime.fromisoformat(points[-1]["timestamp"])).total_seconds() > 3 * row["interval_seconds"] + hours * 30:
-                midpoint = datetime.fromisoformat(points[-1]["timestamp"]) + timedelta(seconds=row["interval_seconds"])
-                points.append({"timestamp": midpoint.isoformat(), "observed": None, "expected": None})
-            points.append({"timestamp": row["timestamp"], **metrics(row, signal)})
+        for row in sampled:
+            point = {"timestamp": row["timestamp"], **metrics(row, signal), "kind": "observation"}
+            if interval_total and isinstance(point["observed"], (int,float)):
+                point["observed"] = round(point["observed"]*3600/row["interval_seconds"], 5)
+            points.append(point)
+        points.extend({"timestamp": gap["start_at"], "observed": None, "expected": None, "kind": "gap"}
+                      for gap in gaps)
+        points.sort(key=lambda point: datetime.fromisoformat(point["timestamp"]))
+        maintenance = [
+            {"performed_at": row["performed_at"], "action": row["action"], "provenance": row["provenance"]}
+            for row in store.records(dataset)["maintenance"]
+            if row["equipment_id"] == equipment_id and datetime.fromisoformat(row["performed_at"]) <= now
+            and row["provenance"] in {provenance, "synthetic_ground_truth" if provenance == "synthetic" else provenance}
+        ]
         return {"last_updated": latest["timestamp"] if latest else None, "context": latest["context"] if latest else {},
                 "provenance": provenance, "readings": readings, "signal": signal, "unit": units[signal],
-                "points": points}
+                "points": points, "chart_unit": units[signal]+"/h" if interval_total else units[signal],
+                "series_basis": "Hourly rate calculated from each recorded interval total" if interval_total else "Recorded measurement",
+                "gaps": gaps, "maintenance_history": maintenance,
+                "sampling_policy": "Actual first, minimum, maximum and last observations per time bucket",
+                "as_of": now.isoformat(), "interval_seconds": latest["interval_seconds"] if latest else None}
 
     @router.get("/maintenance-windows/{equipment_id}")
     def maintenance_windows(equipment_id: str, duration: Annotated[int, Query(ge=15, le=480)] = 60,

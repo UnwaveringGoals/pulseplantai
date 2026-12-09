@@ -8,18 +8,18 @@ import { Badge, Empty, Hint, Select } from './ui'
 import { ExportsPanel } from './ExportsPanel'
 import type { Connectivity } from './api'
 import { demoSteps } from './demo'
+import { parseRoute, routeHash, type NavigationOptions } from './navigation'
 
 const navigation = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 'equipment', label: 'Equipment', icon: Gauge },
+  { id: 'equipment', label: 'Equipment Monitoring', icon: Gauge },
   { id: 'insights', label: 'AI Insights', icon: TrendingUp },
   { id: 'diagnostics', label: '3D Diagnostics & Solutions', icon: Box },
   { id: 'maintenance', label: 'Maintenance & Scheduling', icon: ClipboardList },
   { id: 'impact', label: 'Impact & Sustainability', icon: Leaf },
 ] as const
 const initialRoute = () => {
-  const [id, asset] = location.hash.slice(1).split('/')
-  return { page: (navigation.find(item => item.id === id)?.id ?? 'overview') as Page, asset: asset || 'PMP-02' }
+  return parseRoute(location.hash,sessionStorage.getItem('pulseplant-asset')||'PMP-02')
 }
 
 function Dialog({ children, title, close, className = '' }: { children: ReactNode; title: string; close: () => void; className?: string }) {
@@ -52,7 +52,7 @@ export function App() {
   const at = run ? replayTime(run, hour) : undefined
   const analysisPath = run ? `${base}/demo/runs/${run.id}/analysis` : `${base}/analysis`
   const streamQuery = `source=${source}`
-  const state = useApi<Analysis>(`${analysisPath}${run ? query({ at }) : `?${streamQuery}`}`, revision, Boolean(run))
+  const state = useApi<Analysis>(`${analysisPath}${run ? query({ at }) : `?${streamQuery}`}`, revision, analysisPath+streamQuery)
   const snapshot = state.url.startsWith(analysisPath + '?') ? state.data : undefined
   const noticeState = useApi<Notice[]>(run ? `${base}/demo/runs/${run.id}/notifications?limit=500` :
     `${base}/notifications?${streamQuery}&limit=500`, revision)
@@ -65,6 +65,8 @@ export function App() {
   const catalog = catalogState.data?.equipment ?? []
   const selected = catalog.some(asset => asset.id === route.asset) ? route.asset : catalog[0]?.id
   const diagnostic = snapshot?.equipment.find(item => item.equipment_id === selected)
+  const incidentId=snapshot?.incidents.find(item=>item.id===route.incident&&item.equipment_ids.includes(selected))?.id
+    ?? snapshot?.incidents.find(item=>item.equipment_ids.includes(selected))?.id
   const title = navigation.find(item => item.id === route.page)!.label
   const params = { source: run ? undefined : source, run_id: run?.id, at }
   const connectivity=useApi<Connectivity>(base+'/connectivity'+query({source}),revision)
@@ -72,8 +74,9 @@ export function App() {
   useEffect(() => {
     const change = () => setRoute(initialRoute())
     window.addEventListener('hashchange', change)
+    window.addEventListener('popstate', change)
     const timer = window.setInterval(() => setRevision(n => n + 1), 15000)
-    return () => { removeEventListener('hashchange', change); clearInterval(timer) }
+    return () => { removeEventListener('hashchange', change);removeEventListener('popstate',change); clearInterval(timer) }
   }, [])
 
   useEffect(() => { document.title = `${title} | PulsePlant AI` }, [title])
@@ -84,11 +87,15 @@ export function App() {
     return () => clearTimeout(timer)
   }, [playing, run, hour, playbackMs])
 
-  const navigate = (page: Page, asset = route.asset) => {
-    history.pushState(null, '', `#${page}${page === 'overview' ? '' : '/' + asset}`)
-    setRoute({ page, asset })
+  const navigate = (page: Page, asset = route.asset, options:NavigationOptions={}) => {
+    const requested=options.incidentId===undefined?incidentId:options.incidentId
+    const incident=snapshot?.incidents.find(item=>item.id===requested&&item.equipment_ids.includes(asset))?.id
+    const next={page,asset,incident}
+    if(routeHash(next)!==location.hash)history.pushState(null, '', routeHash(next))
+    setRoute(next)
+    sessionStorage.setItem('pulseplant-asset',asset)
     setMobileNav(false)
-    window.scrollTo({ top: 0 })
+    if(page!==route.page)requestAnimationFrame(()=>window.scrollTo({ top: 0 }))
   }
   const launch = async (key: string, startHour: number) => {
     setDemoLoading(true); setDemoError(''); setPlaying(false)
@@ -130,10 +137,10 @@ export function App() {
       return <div className="loading screen-loading" role="status"><Activity size={23} /> Loading plant operations…</div>
     }
     switch (route.page) {
-      case 'overview': return <Overview catalog={catalog} snapshot={snapshot} demo={Boolean(run)} onDemo={() => setDialog('demo')} navigate={navigate} />
-      case 'equipment': return <EquipmentView key={selected} catalog={catalog} selected={selected} diagnosis={diagnostic} args={params} revision={run ? 0 : revision} navigate={navigate} />
-      case 'insights': return <Insights catalog={catalog} snapshot={snapshot} selected={selected} navigate={navigate} />
-      case 'diagnostics': return <Diagnostics catalog={catalog} snapshot={snapshot} selected={selected} navigate={navigate} args={params} revision={run?0:revision} />
+      case 'overview': return <Overview args={params} revision={revision} notices={notices} catalog={catalog} snapshot={snapshot} demo={Boolean(run)} onDemo={() => setDialog('demo')} navigate={navigate} />
+      case 'equipment': return <EquipmentView catalog={catalog} selected={selected} diagnosis={diagnostic} args={params} revision={revision} navigate={navigate} />
+      case 'insights': return <Insights catalog={catalog} snapshot={snapshot} selected={selected} navigate={navigate} incidentId={incidentId} />
+      case 'diagnostics': return <Diagnostics catalog={catalog} snapshot={snapshot} selected={selected} navigate={navigate} args={params} revision={revision} incidentId={incidentId} />
       case 'maintenance': return <Maintenance catalog={catalog} snapshot={snapshot} selected={selected} args={params} revision={revision} demo={Boolean(run)} notices={notices} refresh={refresh} navigate={navigate} initialTab={demoStage===8?'priority':demoStage===9?'verify':'plan'} />
       case 'impact': return <Impact catalog={catalog} selected={selected} diagnosis={diagnostic} args={params} revision={run ? 0 : revision} navigate={navigate} />
     }
@@ -218,11 +225,11 @@ export function App() {
     {dialog === 'notifications' && <Dialog title="Notifications" close={() => setDialog(null)} className="notification-dialog">
       <div className="dialog-body">{noticeState.error ? <Empty error title="Notifications unavailable">{noticeState.error}</Empty> :
         !notices.length ? <Empty title="No notifications">New deterioration and risk changes will appear here.</Empty> : <div className="notification-list">
-          {notices.slice(0, 35).map(notice => <article key={notice.notification_id}><header><strong>{notice.equipment_name}</strong>
+          {notices.slice(0, 35).map(notice => <article className="selectable-surface" key={notice.notification_id}><header><strong>{notice.equipment_name}</strong>
             <Badge severity={notice.urgency}>{priority(notice.urgency)}</Badge></header><small>{date(notice.timestamp)} · {notice.reasons.map(human).join(', ')}</small>
             <p>{notice.summary}</p>{notice.risk_window && <p className="muted">Risk window {riskText(notice.risk_window)}</p>}
             {notice.recommended_action && <p>{notice.recommended_action}</p>}
-            <button className="text-button" onClick={() => { navigate('insights', notice.equipment_id); setDialog(null) }}>Review finding <ChevronRight size={15} /></button></article>)}
+            <button className="text-button surface-action" onClick={() => { navigate('insights', notice.equipment_id,{incidentId:notice.incident_id}); setDialog(null) }}>Review finding <ChevronRight size={15} /></button></article>)}
         </div>}</div>
     </Dialog>}
   </div>

@@ -40,10 +40,16 @@ export type Notice = {
   previous_urgency?: string | null; previous_risk_window?: Risk | null; previous_deadline?: string | null;
   recommended_action: string | null; symptoms: string[]; unsuitable_plans?: { equipment_id: string; planned_at: string; intervention_deadline: string }[];
 }
-export type Reading = { id: string; unit: string; observed: string | number | null; expected: number | null; band: number | null; deviation: number | null }
+export type Reading = { id: string; unit: string; observed: string | number | null; expected: number | null; band: number | null; deviation: number | null; observed_reason:string|null;baseline_reason:string|null }
 export type Monitoring = { signal: string; unit: string; last_updated: string | null; provenance: Source;
   readings: Reading[]; context: Record<string, string | number>;
   points: { timestamp: string; observed: number | string | null; expected: number | null }[] }
+export type MonitoringDetails = Monitoring & {
+  gaps:{start_at:string;resumed_at:string;duration_seconds:number}[];
+  maintenance_history:{performed_at:string;action:string;provenance:string}[];
+  sampling_policy:string;as_of:string;interval_seconds:number|null;
+  chart_unit:string;series_basis:string;
+}
 export type Window = { start: string; end: string; expected_demand_percent: number; load_period: string }
 export type Schedule = { windows: Window[]; duration_minutes: number; deadline: string | null; redundancy: string; demand_basis: string }
 export type Recovery = { status: string; pair_count: number; observed_hours: number | null; energy_change_kwh: number | null;
@@ -64,7 +70,7 @@ export const rounded = (value: number | undefined | null, digits = 1) => value =
 const zone = 'Asia/Kuala_Lumpur'
 export const date = (value: string | undefined | null) => value ? new Intl.DateTimeFormat('en-GB', { timeZone: zone, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(value)).replace(',', ' ·') : '—'
 export const time = (value: string | undefined | null) => value ? new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(value)) : '—'
-export const riskText = (risk: Risk | null | undefined) => !risk ? '—' : risk.status === 'threshold_reached' ? 'Threshold reached' :
+export const riskText = (risk: Risk | null | undefined) => !risk ? 'No supported risk window' : risk.status === 'threshold_reached' ? 'Threshold reached' :
   risk.latest_at ? `${date(risk.earliest_at)} – ${date(risk.latest_at)}` : `From ${date(risk.earliest_at)}`
 export const priority = (severity: string) => ({ critical: 'Immediate', urgent: 'Urgent', warning: 'High', notice: 'Watch', normal: 'Routine', unknown: 'Review' }[severity] ?? 'Review')
 export const replayTime = (run: Run, hour: number) => new Date(Date.parse(run.start) + hour * 3600000).toISOString()
@@ -88,19 +94,21 @@ export async function request<T>(url: string, init?: RequestInit): Promise<T> {
 export const send = <T,>(url: string, method: string, body: unknown) =>
   request<T>(url, { method, body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } })
 
-export function useApi<T>(url: string, revision = 0, keepPrevious = false) {
-  const [value, setValue] = useState<{ url: string; data?: T; error?: string }>({ url: '' })
+export function useApi<T>(url: string, revision = 0, keepPrevious: boolean | string = false) {
+  const scope=typeof keepPrevious==='string'?keepPrevious:undefined
+  const [value, setValue] = useState<{ url: string; scope?:string; data?: T; error?: string }>({ url: '' })
   useEffect(() => {
     if (!url) return
     const controller = new AbortController()
     request<T>(url, { signal: controller.signal })
-      .then(data => { if (!controller.signal.aborted) setValue({ url, data }) })
+      .then(data => { if (!controller.signal.aborted) setValue({ url, scope, data }) })
       .catch(error => {
         if (!controller.signal.aborted) setValue(current => ({
-          url, data: current.url === url ? current.data : undefined, error: String(error.message ?? error),
+          url, scope, data: current.url === url || (scope!==undefined&&current.scope===scope) ? current.data : undefined, error: String(error.message ?? error),
         }))
       })
     return () => controller.abort()
-  }, [url, revision])
-  return value.url === url || keepPrevious ? value : { url }
+  }, [url, revision, scope])
+  const compatible=value.url===url || keepPrevious===true || (scope!==undefined && value.scope===scope)
+  return compatible ? {...value,pending:value.url!==url} : {url,pending:true}
 }
