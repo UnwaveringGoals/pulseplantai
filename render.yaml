@@ -2,13 +2,17 @@ services:
   - type: web
     name: pulseplantai
     runtime: python
-    plan: free
+    plan: starter
     region: oregon
     buildCommand: "pip install -r requirements.txt"
     startCommand: "uvicorn pulseplant.api:create_app --factory --host 0.0.0.0 --port $PORT"
+    disk:
+      name: pulseplant-data
+      mountPath: /var/data
+      sizeGB: 1
     envVars:
       - key: PULSEPLANT_DB
-        value: work/pulseplant.sqlite3
+        value: /var/data/pulseplant.sqlite3
       - key: PULSEPLANT_INGEST_TOKEN
         generateValue: true  # 32+ char random secret, set once
       - key: PULSEPLANT_LIVE_SECONDS
