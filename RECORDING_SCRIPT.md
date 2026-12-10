@@ -64,8 +64,9 @@ from 100 to 65 — weeks before a breakdown."
 **[1:55 · AI Insights, Stage 4 · H30]**
 "[Next demo stage] The AI now gives its diagnosis. [AI Insights → Diagnosis & root cause tab]
 Fault category: mechanical deterioration. Its exact words: 'Pump bearing or drive wear is
-suspected.' Origin: PMP-02, the chiller pump — and the dependency map shows the chiller and
-cooling loop downstream of it. Here is the evidence — [hover the Diagnostic evidence table]
+suspected.' Origin: PMP-02, the chiller pump — part of the cooling circuit, with the chiller
+and cooling loop linked to it in the dependency map. Here is the evidence — [hover the]
+Diagnostic evidence table
 vibration 2.62 versus an expected 1.69 millimetres per second, a **Deviation** of plus 0.93.
 Pump efficiency is also down: 66.7 against 73 expected. First abnormal vibration was flagged
 at midnight — six scenario-hours ago. Health score has fallen from 100 to 54. No black box:
