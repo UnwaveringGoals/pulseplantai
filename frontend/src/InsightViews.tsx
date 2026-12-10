@@ -6,15 +6,18 @@ import { EquipmentPicker, type Navigate } from './PlantViews'
 import { AssetIcon, Badge, Card, Empty, Heading, Hint, Select, Term } from './ui'
 import { Plant3D } from './Plant3D'
 import { QuickSolution, SolutionPanel, type Guide } from './Solutions'
+import { deviation, elapsedSince, eventTitle } from './diagnosticPresentation'
 
 export function Insights({ catalog, snapshot, selected, navigate, incidentId }: { catalog: Asset[]; snapshot: Analysis; selected: string; navigate: Navigate;incidentId?:string }) {
   const [tab, setTab] = useState('diagnosis')
   const d = snapshot.equipment.find(item => item.equipment_id === selected)!
   const incident = snapshot.incidents.find(item=>item.id===incidentId)??snapshot.incidents.find(item => item.equipment_ids.includes(selected))
   const units=Object.assign({},...catalog.find(asset=>asset.id===selected)!.components.map(component=>component.signals)) as Record<string,string>
-  const chronological = incident?.timeline ?? d.timeline
+  const chronological = [...(incident?.timeline ?? d.timeline)].sort((a,b)=>Date.parse(a.timestamp)-Date.parse(b.timestamp))
+  const onset=chronological.find(event=>['abnormality_first_observed','loss_of_service_observed','telemetry_overdue','sensor_validation_failed'].includes(event.event))?.timestamp??incident?.first_abnormal_at??d.first_abnormal_at??undefined
+  const suspectedOrigin=incident?.originating_equipment_id??d.originating_equipment_id
   const related = snapshot.dependency_relationships.filter(link => link.source === selected || link.target === selected)
-  return <>
+  return <div className="diagnosis-view">
     <Heading title="AI insights" description="Understand abnormal symptoms, equipment dependencies and what may happen next."
       action={<EquipmentPicker catalog={catalog} asset={selected} onChange={id => navigate('insights', id)} />} />
     <div className="tabs" role="tablist" aria-label="Analysis view">
@@ -51,10 +54,10 @@ export function Insights({ catalog, snapshot, selected, navigate, incidentId }: 
         </Card>
       </div>
       <div className="overview-grid">
-        <Card title="Diagnostic evidence" subtitle={`Evidence level · ${human(d.evidence_strength)}`}>
-          {d.current_symptoms.length ? <div className="table-wrap"><table><thead><tr><th>Symptom</th><th>Observed</th><th>Expected</th><th>First seen</th></tr></thead>
+        <Card title="Diagnostic evidence" subtitle={`Evidence level · ${human(d.evidence_strength)}`} action={<Term title="Evidence level describes how consistently the measurements support this finding. Corroborated evidence means multiple signals support the same explanation; it does not confirm the physical cause.">Evidence level ⓘ</Term>}>
+          {d.current_symptoms.length ? <div className="table-wrap"><table><thead><tr><th>Symptom</th><th>Observed</th><th>Expected</th><th><Term title="Absolute deviation is observed minus the context-aware expected reading, in the same unit. Status readings have no numeric deviation.">Deviation ⓘ</Term></th><th>First seen</th></tr></thead>
             <tbody>{d.current_symptoms.map((item, i) => <tr key={`${item.signal_id}-${i}`}><th scope="row">{human(item.signal_id)}</th><td>{typeof item.observed === 'number' ? rounded(item.observed, 3)+' '+units[item.signal_id] : human(item.observed)}</td>
-              <td>{item.expected==null?'Direct evidence; baseline not applicable':rounded(item.expected, 3)+' '+units[item.signal_id]}</td><td>{item.first_seen_at?date(item.first_seen_at):'Timestamp unavailable'}</td></tr>)}</tbody></table></div> :
+              <td>{item.expected==null?'Direct evidence; baseline not applicable':rounded(item.expected, 3)+' '+units[item.signal_id]}</td><td>{deviation(item.observed,item.expected)==null?'Numeric comparison not available':<>{deviation(item.observed,item.expected)!>0?'+':''}{rounded(deviation(item.observed,item.expected),3)} {units[item.signal_id]==='%'?'percentage points':units[item.signal_id]??''}</>}</td><td>{item.first_seen_at?date(item.first_seen_at):'Timestamp unavailable'}</td></tr>)}</tbody></table></div> :
             <Empty title="No sustained equipment symptoms">{d.explanation}</Empty>}
           <details className="disclosure"><summary>Supporting and contradictory evidence</summary>
             <div className="detail-body"><ul>{d.supporting_evidence.map((item, i) => <li key={i}>
@@ -69,13 +72,14 @@ export function Insights({ catalog, snapshot, selected, navigate, incidentId }: 
           </div></details>
         </Card>
         <Card title="Incident timeline" subtitle="First observations and symptom progression">
+          <p className="details-block muted">Sequence and dependencies support a suspected origin; the earliest observation alone does not establish causation.</p>
           {chronological.length ? <ol className="timeline">{chronological.map((event, index) => <li key={index}><time>{date(event.timestamp)}</time>
-            <strong>{human(event.event)}</strong><small>{event.equipment_id}{event.signal_id ? ` · ${human(event.signal_id)}` : ''}{event.residual_bands != null ? ` · ${event.residual_bands} bands` : ''}</small></li>)}</ol> :
+            <strong>{eventTitle(event,human)}</strong><small>{elapsedSince(onset,event.timestamp)}</small><small>{event.equipment_id} · {suspectedOrigin===event.equipment_id?'Suspected originating equipment':suspectedOrigin&&(incident?.affected_equipment_ids.includes(event.equipment_id)||snapshot.equipment.find(d=>d.equipment_id===event.equipment_id)?.originating_equipment_id===suspectedOrigin)?'Potential downstream effect':'Origin not established for this event'}{event.residual_bands != null ? <> · {event.residual_bands} <Term title="Deviation bands express distance from the learned normal range under comparable operating conditions. They are screening evidence, not a confirmed failure probability.">deviation bands</Term></> : ''}</small></li>)}</ol> :
             <Empty title="No incident events" />}
         </Card>
       </div>
     </> : <Forecast diagnosis={d} threshold={snapshot.risk_threshold_bands} at={snapshot.as_of} navigate={navigate} />}
-  </>
+  </div>
 }
 
 function Forecast({ diagnosis: d, threshold, at, navigate }: { diagnosis: Diagnostic; threshold: number; at: string; navigate: Navigate }) {

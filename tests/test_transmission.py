@@ -62,6 +62,13 @@ class TransmissionTests(unittest.TestCase):
             again = engine.refresh_live(stamp+timedelta(seconds=120), "reported_unverified")
             self.assertEqual(next(item for item in again["equipment"] if item["equipment_id"] == "PMP-02")["last_known_condition"],
                              pump["last_known_condition"])
+            resumed_at=stamp+timedelta(seconds=125)
+            resumed=packet_batch(resumed_at,30,42,Baselines(),"pump_bearing",38)
+            self.assertEqual(api.post(route,json=resumed,headers=headers).status_code,200)
+            reconnected=engine.refresh_live(resumed_at,"reported_unverified")
+            restored=next(item for item in reconnected["equipment"] if item["equipment_id"]=="PMP-02")
+            self.assertNotEqual(restored["fault_category"],"connectivity_interruption")
+            self.assertEqual(restored["last_observed_at"],resumed_at.isoformat())
 
     def test_remote_ingestion_is_disabled_without_a_credential(self):
         settings = replace(self.settings, ingest_token=None)

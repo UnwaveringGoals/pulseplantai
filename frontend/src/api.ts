@@ -22,7 +22,7 @@ export type Diagnostic = {
 export type Connectivity = {
   status:string;last_received_at:string|null;network_status:string;network_type_verified:string|null;
   equipment:{equipment_id:string;status:string;last_received_at:string|null;last_measurement_at:string|null;
-    transport_metadata:{synthetic_reported:boolean;simulation_label:string|null;network_type_reported:string}|null}[];
+    expected_interval_seconds?:number|null;transport_metadata:{synthetic_reported:boolean;simulation_label:string|null;network_type_reported:string}|null}[];
 }
 export type Link = { source: string; target: string; kind: string; evidence?: { reason?: string } }
 export type Incident = { id: string; originating_equipment_id: string | null; affected_equipment_ids: string[];
@@ -41,7 +41,7 @@ export type Notice = {
   recommended_action: string | null; symptoms: string[]; unsuitable_plans?: { equipment_id: string; planned_at: string; intervention_deadline: string }[];
 }
 export type Reading = { id: string; unit: string; observed: string | number | null; expected: number | null; band: number | null; deviation: number | null; observed_reason:string|null;baseline_reason:string|null }
-export type Monitoring = { signal: string; unit: string; last_updated: string | null; provenance: Source;
+export type Monitoring = { signal: string; unit: string; last_updated: string | null; provenance: Source;interval_seconds?:number|null;
   readings: Reading[]; context: Record<string, string | number>;
   points: { timestamp: string; observed: number | string | null; expected: number | null }[] }
 export type MonitoringDetails = Monitoring & {
@@ -96,15 +96,15 @@ export const send = <T,>(url: string, method: string, body: unknown) =>
 
 export function useApi<T>(url: string, revision = 0, keepPrevious: boolean | string = false) {
   const scope=typeof keepPrevious==='string'?keepPrevious:undefined
-  const [value, setValue] = useState<{ url: string; scope?:string; data?: T; error?: string }>({ url: '' })
+  const [value, setValue] = useState<{ url: string; scope?:string; data?: T; error?: string;receivedAt?:number }>({ url: '' })
   useEffect(() => {
     if (!url) return
     const controller = new AbortController()
     request<T>(url, { signal: controller.signal })
-      .then(data => { if (!controller.signal.aborted) setValue({ url, scope, data }) })
+      .then(data => { if (!controller.signal.aborted) setValue({ url, scope, data,receivedAt:Date.now() }) })
       .catch(error => {
         if (!controller.signal.aborted) setValue(current => ({
-          url, scope, data: current.url === url || (scope!==undefined&&current.scope===scope) ? current.data : undefined, error: String(error.message ?? error),
+          url, scope, data: current.url === url || (scope!==undefined&&current.scope===scope) ? current.data : undefined, receivedAt:current.receivedAt, error: String(error.message ?? error),
         }))
       })
     return () => controller.abort()

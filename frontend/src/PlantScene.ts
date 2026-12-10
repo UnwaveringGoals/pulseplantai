@@ -5,13 +5,13 @@ import { damp, flowVelocity, liftPose, rpmToRadians, ROTATION_SCALE, vibrationAm
 import type { Analysis, Diagnostic, Monitoring } from './api'
 import type { Guide } from './Solutions'
 
-export type SceneInput={snapshot:Analysis;selected:string;part:string;inspection:'auto'|'on'|'off';guide:Guide|null;recovered:boolean;motion:boolean;fleet:Record<string,Monitoring|undefined>}
+export type SceneInput={snapshot:Analysis;selected:string;part:string;inspection:'auto'|'on'|'off';guide:Guide|null;recovered:boolean;motion:boolean;fleet:Record<string,Monitoring|undefined>;staleEquipment?:string[]}
 export function visualStatus(d:Diagnostic,recovered:boolean) {
   if(d.fault_category==='connectivity_interruption')return {label:'Stale telemetry · motion paused',color:0x7e858b,pulse:false,mechanical:false}
   if(d.fault_category==='sensor_error')return {label:'Sensor warning',color:0xd99b22,pulse:false,mechanical:false}
   if(recovered&&d.stage==='Healthy')return {label:'Recovery verified against comparable observations',color:0x23945c,pulse:false,mechanical:true}
   if(d.originating_equipment_id&&d.originating_equipment_id!==d.equipment_id)return {label:'Consequential abnormality',color:0xd69920,pulse:false,mechanical:true}
-  if(d.severity==='critical')return {label:'Critical originating fault',color:0xdc4045,pulse:true,mechanical:true}
+  if(d.severity==='critical'||d.stage==='Severe'||d.stage==='Critical')return {label:'Severe or critical · suspected origin',color:0xdc4045,pulse:true,mechanical:true}
   if(['notice','warning','urgent'].includes(d.severity))return {label:'Suspected deterioration',color:0xd69920,pulse:true,mechanical:true}
   return {label:d.stage==='Healthy'?'Normal':'Evidence limited',color:CAD.edge,pulse:false,mechanical:false}
 }
@@ -24,7 +24,7 @@ export function createPlantScene(container:HTMLDivElement,initial:SceneInput,onP
   const light=new T.DirectionalLight(0xffffff,2.8);light.position.set(-8,18,12);light.castShadow=true;light.shadow.mapSize.set(1024,1024);Object.assign(light.shadow.camera,{left:-13,right:13,top:13,bottom:-13,near:.1,far:50});light.shadow.bias=-.0005;light.shadow.normalBias=.03;scene.add(light)
   const model=createPlantModel(scene),camera=new T.OrthographicCamera(-12,12,12,-12,.1,120),controls=new OrbitControls(camera,renderer.domElement)
   controls.enableDamping=true;controls.dampingFactor=.09;controls.minPolarAngle=0;controls.maxPolarAngle=Math.PI/2-.025;controls.minZoom=.4;controls.maxZoom=12;controls.autoRotateSpeed=.5
-  let input=initial,last=0,elapsed=0,disposed=false,liftClock=0,waterTravel=0,energyTravel=0,pumpOmega=0,chillerOmega=0,fanOmega=0,liftOmega=0
+  let input=initial,last=0,elapsed=0,disposed=false,liftClock=0,waterTravel=0,energyTravel=0,pumpOmega=0,chillerOmega=0,fanOmega=0,liftOmega=0,waterVelocity=0
   const pumpEquilibrium=model.bearing.position.clone(),compressorEquilibrium=model.components['CHL-01.compressor'].position.clone(),liftEquilibrium=model.components['LFT-01.motor'].position.clone()
   const heatMaterial=new T.MeshBasicMaterial({color:0xd69920,transparent:true,opacity:.7,depthTest:false})
   const symbolGeo=new T.OctahedronGeometry(.15),thermalGeo=new T.TorusGeometry(.4,.025,8,32),flowGeo=new T.ConeGeometry(.17,.32,8)
@@ -51,7 +51,10 @@ export function createPlantScene(container:HTMLDivElement,initial:SceneInput,onP
   const focus=(id:string,component?:string,view?:number)=>{presetIndex=null;const object=component&&model.components[component]||model.groups[id];if(!object)return;const bounds=new T.Box3().setFromObject(object);bounds.expandByScalar(component?.25:.35);const angle=(45+(view??0)*90)*Math.PI/180;const direction=view==null?camera.position.clone().sub(controls.target):new T.Vector3(Math.sin(angle),.85,Math.cos(angle));if(direction.length()<1)direction.set(1,.9,1);fit(bounds,direction)}
   const resize=()=>{const w=container.clientWidth,h=container.clientHeight;if(!w||!h)return;renderer.setSize(w,h);camera.left=-12*w/h;camera.right=12*w/h;camera.top=12;camera.bottom=-12;camera.updateProjectionMatrix();if(presetIndex!=null)preset(presetIndex,false)}
   const observer=new ResizeObserver(resize);observer.observe(container);resize();preset(0,false)
-  const interrupt=()=>{transition=null;presetIndex=null};controls.addEventListener('start',interrupt)
+  let heldTurn=0
+  const turn=(degrees:number)=>{heldTurn=0;controls.autoRotate=false;presetIndex=null;const target=(transition?.target??controls.target).clone(),offset=(transition?.position??camera.position).clone().sub(target);offset.applyAxisAngle(new T.Vector3(0,1,0),degrees*Math.PI/180);transition={position:target.clone().add(offset),target,zoom:transition?.zoom??camera.zoom,up:new T.Vector3(0,1,0)}}
+  const holdTurn=(direction:number)=>{transition=null;controls.autoRotate=false;heldTurn=direction;if(direction)presetIndex=null}
+  const interrupt=()=>{heldTurn=0;transition=null;presetIndex=null};controls.addEventListener('start',interrupt)
   const pointer=new T.Vector2(),ray=new T.Raycaster();let downX=0,downY=0,lastHover=''
   const hit=(event:PointerEvent)=>{const r=renderer.domElement.getBoundingClientRect();pointer.set((event.clientX-r.left)/r.width*2-1,-(event.clientY-r.top)/r.height*2+1);ray.setFromCamera(pointer,camera)
     const hits=ray.intersectObjects(Object.values(model.groups),true)
@@ -61,7 +64,7 @@ export function createPlantScene(container:HTMLDivElement,initial:SceneInput,onP
   const down=(e:PointerEvent)=>{downX=e.clientX;downY=e.clientY},up=(e:PointerEvent)=>{if(Math.hypot(e.clientX-downX,e.clientY-downY)<5){const h=hit(e);if(h.asset)onPick(h.asset,h.component)}}
   const move=(e:PointerEvent)=>{const h=hit(e),key=h.asset+h.component;if(key!==lastHover){lastHover=key;onHover(h.asset,h.component)}renderer.domElement.style.cursor=h.asset?'pointer':'grab'},leave=()=>{lastHover='';onHover('','')}
   renderer.domElement.addEventListener('pointerdown',down);renderer.domElement.addEventListener('pointerup',up);renderer.domElement.addEventListener('pointermove',move);renderer.domElement.addEventListener('pointerleave',leave)
-  const numeric=(d:Diagnostic,key:string)=>{const data=input.fleet[d.equipment_id];if(d.fault_category==='connectivity_interruption'||['implausible','flatlined','missing','stale'].some(q=>d.data_quality[q]?.includes(key)))return undefined;const r=data?.readings.find(item=>item.id===key)?.observed;return typeof r==='number'&&Number.isFinite(r)?r:undefined}
+  const numeric=(d:Diagnostic,key:string)=>{const data=input.fleet[d.equipment_id];if(input.staleEquipment?.includes(d.equipment_id)||d.fault_category==='connectivity_interruption'||['implausible','flatlined','missing','stale'].some(q=>d.data_quality[q]?.includes(key)))return undefined;const r=data?.readings.find(item=>item.id===key)?.observed;return typeof r==='number'&&Number.isFinite(r)?r:undefined}
   const thermalTarget=(d:Diagnostic)=>model.components[d.component_id??'']??model.components[d.equipment_id+'.motor']??model.components[d.equipment_id+'.compressor']??model.groups[d.equipment_id]
   renderer.setAnimationLoop(ms=>{
     if(disposed)return
@@ -74,8 +77,9 @@ export function createPlantScene(container:HTMLDivElement,initial:SceneInput,onP
       if(Math.abs(angleDelta)<.0005&&Math.abs(current.phi-goal.phi)<.0005&&controls.target.distanceTo(transition.target)<.01&&Math.abs(camera.zoom-transition.zoom)<.002){camera.position.copy(transition.position);controls.target.copy(transition.target);camera.zoom=transition.zoom;camera.updateProjectionMatrix();transition=null}
     }
     controls.update(dt)
+    if(heldTurn){const offset=camera.position.clone().sub(controls.target);offset.applyAxisAngle(new T.Vector3(0,1,0),heldTurn*dt*.9);camera.position.copy(controls.target).add(offset);camera.lookAt(controls.target)}
     const get=(id:string)=>input.snapshot.equipment.find(d=>d.equipment_id===id)!,pump=get('PMP-02'),chiller=get('CHL-01'),lift=get('LFT-01'),loop=get('CL-01'),panel=get('EP-01')
-    const running=(d:Diagnostic)=>d.operating_mode!=='unpowered'&&d.operating_mode!=='shutdown'&&d.fault_category!=='connectivity_interruption'
+    const running=(d:Diagnostic)=>!input.staleEquipment?.includes(d.equipment_id)&&d.operating_mode!=='unpowered'&&d.operating_mode!=='shutdown'&&d.fault_category!=='connectivity_interruption'
     const pumpRPM=numeric(pump,'rotational_speed'),chillerPower=numeric(chiller,'power_draw'),liftSpeed=numeric(lift,'travel_speed'),demand=numeric(chiller,'cooling_demand')
     // Only the pump carries an RPM sensor. Chiller/fan speed is an explicitly
     // illustrative load proxy; lift traction derives from measured travel speed.
@@ -93,10 +97,10 @@ export function createPlantScene(container:HTMLDivElement,initial:SceneInput,onP
     const shake=(o:T.Object3D,home:T.Vector3,amplitude:number)=>{o.position.x=home.x+amplitude*Math.sin(elapsed*17);o.position.y=home.y+amplitude*.5*Math.sin(elapsed*23);o.position.z=home.z}
     shake(model.bearing,pumpEquilibrium,visualVibration(pump,'vibration'));shake(model.components['CHL-01.compressor'],compressorEquilibrium,visualVibration(chiller,'compressor_vibration'));shake(model.components['LFT-01.motor'],liftEquilibrium,visualVibration(lift,'motor_vibration'))
     const selected=get(input.selected),guide=input.guide,stage=guide?.stage??-1,hasGuide=!!guide
-    for(const id of ASSET_IDS){const d=get(id),status=visualStatus(d,input.recovered&&id===input.selected),precise=d.component_id&&model.components[d.component_id],origin=!d.originating_equipment_id||d.originating_equipment_id===id
-      const target=origin&&precise?precise:model.groups[id],helper=helpers[id];helper.visible=status.mechanical;helper.setFromObject(target);helper.material.color.setHex(status.color);helper.material.transparent=true;helper.material.opacity=status.pulse&&!reduced?.55+.45*(Math.sin(elapsed*2)+1)/2:1
+    for(const id of ASSET_IDS){const d=get(id),stale=input.staleEquipment?.includes(id),status=visualStatus(stale?{...d,fault_category:'connectivity_interruption'}:d,input.recovered&&id===input.selected),precise=d.component_id&&model.components[d.component_id],origin=!d.originating_equipment_id||d.originating_equipment_id===id
+      const target=origin&&precise?precise:model.groups[id],helper=helpers[id];helper.visible=status.mechanical;helper.setFromObject(target);helper.material.color.setHex(status.color);helper.material.transparent=true;helper.material.opacity=status.pulse&&!reduced?.55+.45*(Math.sin(elapsed*1.4)+1)/2:1
       selectors[id].visible=id===input.selected;selectors[id].setFromObject(model.groups[id])
-      const marker=markers[id];marker.visible=['sensor_error','connectivity_interruption'].includes(d.fault_category);marker.material.color.setHex(status.color);const sensorPart=d.data_quality.flatlined?.includes('vibration')?model.components[id+'.bearing']:thermalTarget(d);new T.Box3().setFromObject(sensorPart??model.groups[id]).getCenter(marker.position);marker.position.y+=.6
+      const marker=markers[id];marker.visible=!!stale||['sensor_error','connectivity_interruption'].includes(d.fault_category);marker.material.color.setHex(status.color);const sensorPart=d.data_quality.flatlined?.includes('vibration')?model.components[id+'.bearing']:thermalTarget(d);new T.Box3().setFromObject(sensorPart??model.groups[id]).getCenter(marker.position);marker.position.y+=.6
       const tempSignal=d.current_symptoms.find(s=>s.signal_id.includes('temperature'));thermal[id].visible=!!tempSignal&&numeric(d,tempSignal.signal_id)!=null&&d.fault_category!=='sensor_error';new T.Box3().setFromObject(thermalTarget(d)).getCenter(thermal[id].position)
       const auto=!!precise&&status.mechanical&&origin&&d.fault_category!=='sensor_error',guideReveal=hasGuide&&id===input.selected&&stage>=1&&stage<=3
       const reveal=id===input.selected&&input.inspection!=='off'&&(input.inspection==='on'||guideReveal||(!hasGuide&&auto))
@@ -117,7 +121,7 @@ export function createPlantScene(container:HTMLDivElement,initial:SceneInput,onP
     model.compressorRotor.position.y=damp(model.compressorRotor.position.y,exploded&&guide?.intervention.family==='chiller'?.5:0,dt)
     const valveOpening=numeric(loop,'valve_opening');if(valveOpening!=null)model.valveWheels.forEach(w=>w.rotation.y=damp(w.rotation.y,valveOpening/100*Math.PI*2,dt))
     const pressure=[numeric(loop,'supply_pressure'),numeric(loop,'return_pressure')];model.gaugeNeedles.forEach((needle,i)=>{if(pressure[i]!=null)needle.rotation.z=damp(needle.rotation.z,Math.PI*.75-pressure[i]!/8*Math.PI*1.5,dt)})
-    const q=numeric(pump,'flow_rate');waterTravel+=step*(q==null?0:flowVelocity(q)*.4);energyTravel+=step*1.5
+    const q=numeric(pump,'flow_rate');waterVelocity=damp(waterVelocity,q==null?0:flowVelocity(q)*.4,dt);if(q!=null)waterTravel+=step*waterVelocity;energyTravel+=step*1.5
     const powered=numeric(panel,'voltage')!=null&&(numeric(panel,'voltage')??0)>0&&input.fleet['EP-01']?.readings.find(r=>r.id==='breaker_status')?.observed==='closed'
     const breakerState=input.fleet['EP-01']?.readings.find(r=>r.id==='breaker_status')?.observed
     if(breakerState==='open'||breakerState==='closed')model.breakerLevers.forEach(lever=>lever.rotation.x=damp(lever.rotation.x,breakerState==='open'?-.65:.15,dt))
@@ -133,6 +137,6 @@ export function createPlantScene(container:HTMLDivElement,initial:SceneInput,onP
     container.dataset.drawCalls=String(renderer.info.render.calls);container.dataset.componentCount=String(Object.keys(model.components).length)
     renderer.render(scene,camera)
   })
-  return {model,camera,controls,preset,focus,update:(next:SceneInput)=>{input=next},walls:(value:boolean)=>{model.walls.visible=value},opacity:(value:number)=>{model.wallMaterial.opacity=value/100;model.wallMaterial.depthWrite=value===100},rotate:(value:boolean)=>{interrupt();controls.autoRotate=value&&!reduced},
+  return {model,camera,controls,preset,focus,turn,holdTurn,update:(next:SceneInput)=>{input=next},walls:(value:boolean)=>{model.walls.visible=value},opacity:(value:number)=>{model.wallMaterial.opacity=value/100;model.wallMaterial.depthWrite=value===100},rotate:(value:boolean)=>{interrupt();controls.autoRotate=value&&!reduced},
     dispose:()=>{disposed=true;observer.disconnect();renderer.setAnimationLoop(null);controls.removeEventListener('start',interrupt);controls.dispose();renderer.domElement.removeEventListener('pointerdown',down);renderer.domElement.removeEventListener('pointerup',up);renderer.domElement.removeEventListener('pointermove',move);renderer.domElement.removeEventListener('pointerleave',leave);for(const h of [...Object.values(helpers),...Object.values(selectors),guideRegion,selectedComponent,supplyFault]){h.geometry.dispose();h.material.dispose()}Object.values(markers).forEach(m=>m.material.dispose());heatMaterial.dispose();symbolGeo.dispose();thermalGeo.dispose();flowGeo.dispose();flowMaterials.forEach(m=>m.dispose());model.dispose();light.shadow.dispose();renderer.dispose();renderer.domElement.remove()}}
 }

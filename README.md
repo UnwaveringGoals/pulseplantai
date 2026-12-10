@@ -47,6 +47,10 @@ Use **Export** in the header for JSON or CSV downloads of telemetry, AI findings
 
 ### Transmit through a personal 5G hotspot
 
+Section 3 / port 8002: the viewport polls through the existing 15-second updates and shows per-equipment freshness, measurement/receipt time, source and unverified network status. Failed or overdue requests pause associated motion while preserving cached readings; fresh measurements resume it without resetting the camera or housing selection. Missing fan/compressor RPM remains a labelled illustrative load proxy.
+
+For Render, configure the ingestion token in the service environment, run one backend worker with persistent SQLite storage, and use the deployed HTTPS URL as `PULSEPLANT_BACKEND_URL` on the hotspot-connected laptop. Keep the same token in its environment; do not put it in the URL. The command below uses the existing transmitter. Select Settings → Reported · unverified in the deployed dashboard. Sender request latency is printed by the script; it is not radio-network latency. Render/hotspot transmission is untested until verified against the user's actual deployment.
+
 1. On the backend host, set `PULSEPLANT_INGEST_TOKEN` to a securely generated random credential of at least 32 characters. Keep it in the host's environment or secret store. Start the existing FastAPI app with the same database. Without a token, ingestion accepts local loopback clients only.
 2. Make `/api/v1/telemetry` reachable through a trusted HTTPS endpoint. Configure your hosting or reverse proxy to preserve the Authorization header. Keep dashboard, export and maintenance routes behind your own operator access controls when exposing them remotely.
 3. On the transmitting laptop, connect to your phone's personal hotspot and confirm the phone's active cellular connection shows 5G. Record the carrier, device, test time and network evidence separately if claiming a verified test. The application cannot identify the cellular radio technology from HTTP traffic.
@@ -126,6 +130,10 @@ Use a fresh database path to regenerate the initial 30-day history with differen
 
 
 ### CAD inspection
+
+Port 8002 is the diagnostic review copy with a separate database. AI Insights includes absolute measurement deviations, symptom-specific event titles and elapsed times. Severe/critical suspected faults use slow red outlines; affected units use solid amber. Diagnostic component IDs determine localisation, with an equipment-level fallback. Evidence and alternative explanations remain expandable.
+
+Port 8001 review: use circular viewport arrows to turn 90 degrees, or hold to orbit continuously. The up arrow opens top view. Equipment and component selectors remain visible; housing, walls and mechanical pause controls are under Inspection settings. Measurement trend includes a chart-only Refresh button that retains the current selections.
 
 Open **3D Diagnostics & Solutions** for the square engineering plant room. Use the five presets or drag/wheel/right-drag for orbit/zoom/pan. **Housing inspection** reveals only the selected equipment; **Inspect internal component** and direct mesh clicks select the existing backend component IDs. **Restore opaque housing** returns the assembled view. Mechanical motion and guided-stage playback have separate pause controls.
 

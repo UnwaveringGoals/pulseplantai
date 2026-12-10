@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Activity, AlertTriangle, ArrowUpRight, CalendarClock, ChevronRight, Clock3, Gauge, Layers3, Play, TrendingUp } from 'lucide-react'
+import { Activity, AlertTriangle, ArrowUpRight, CalendarClock, ChevronRight, Clock3, Gauge, Layers3, Play, TrendingUp, RefreshCw } from 'lucide-react'
 import { CartesianGrid, Line, LineChart, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { type Analysis, type Asset, type Diagnostic, type Monitoring, type MonitoringDetails, type Notice, type Schedule, type Page, date, groups, human, priority, query, riskText, rounded, severityOrder, time, useApi, base } from './api'
 import type { NavigationOptions } from './navigation'
@@ -139,10 +139,11 @@ export function EquipmentView({ catalog, selected, diagnosis, args, revision, na
 }) {
   const [readings, setReadings] = useState<Record<string,string>>({})
   const [hours, setHours] = useState(24)
+  const [trendRefresh,setTrendRefresh]=useState(0)
   const equipment = catalog.find(asset => asset.id === selected)!
   const signals = equipment.components.flatMap(component => Object.entries(component.signals))
   const reading=readings[selected]||''
-  const monitoring = useApi<MonitoringDetails>(`${base}/monitoring/${selected}${query({ ...args, signal: reading || undefined, hours })}`, revision,
+  const monitoring = useApi<MonitoringDetails>(`${base}/monitoring/${selected}${query({ ...args, signal: reading || undefined, hours, refresh:trendRefresh||undefined })}`, revision,
     selected+':'+(args.run_id??args.source??'synthetic'))
   const data = monitoring.data
   const abnormal=new Set(diagnosis.current_symptoms.map(item=>item.signal_id))
@@ -158,6 +159,7 @@ export function EquipmentView({ catalog, selected, diagnosis, args, revision, na
     <div className="reading-strip" aria-label="Priority live measurements">{ordered.slice(0,4).map(item=><button className={'reading-tile'+(abnormal.has(item.id)?' abnormal':'')} key={item.id} onClick={()=>readingLink(item.id)} aria-pressed={data?.signal===item.id}><small>{human(item.id)}</small><strong>{item.observed==null?'Unavailable':liveValue(item.observed,item.unit)}</strong><em>{abnormal.has(item.id)?'Abnormal symptom':item.expected==null?'Baseline unavailable':'Expected '+rounded(item.expected,2)+' '+item.unit}</em></button>)}</div>
     <div className="overview-grid monitoring-grid">
       <Card className="monitor-chart" title="Measurement trend" subtitle={data?.last_updated ? `Last sample ${date(data.last_updated)} MYT` : 'Waiting for a sample'} action={<div className="controls">
+        <button type="button" className="button secondary" aria-label="Refresh measurement trend" title="Reload this trend without resetting selections" disabled={monitoring.pending} onClick={()=>setTrendRefresh(n=>n+1)}><RefreshCw size={16}/> Refresh</button>
         <Select aria-label="Signal" value={reading || data?.signal || ''} onChange={e => readingLink(e.target.value)}>
           <option value="" disabled>Select a signal</option>{signals.map(([id, unit]) => <option key={id} value={id}>{human(id)} · {unit}</option>)}
         </Select>
